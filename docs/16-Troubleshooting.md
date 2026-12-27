@@ -20,7 +20,7 @@ Real issues encountered and resolved while building and verifying Episodes 01–
 ## 4. Episode 23: Helm `wallet` Deployment pods stuck in `Init:CrashLoopBackOff` (`Dirty database version 10`)
 - **Symptom**: `helm upgrade --install --wait` times out with `migrate: Dirty database version 10` and `INVALID` `entries_account_id_created_at_idx`.
 - **Cause**: `deployment.yaml` ran `-migrate` in `initContainers` across 2 `wallet` replicas simultaneously. Postgres logs revealed an AB-BA deadlock: Replica 1 held `pg_advisory_lock` while running `000010` (`CREATE INDEX CONCURRENTLY`), waiting on Replica 2's `virtualxid` held while Replica 2 blocked on `SELECT pg_advisory_lock($1)`.
-- **Solution** (committed in `57c0c8c`): Moved `-migrate` out of `deployment.yaml` `initContainers` into single-pod Helm `pre-install,pre-upgrade` Jobs (`deploy/helm/payments/templates/migrate-job.yaml`).
+- **Solution** (committed in `57c0c8c`): Moved `-migrate` out of `deployment.yaml` `initContainers` into single-pod Helm `pre-install,pre-upgrade` Jobs (`deploy/helm/payments/templates/migrate-job.yaml`). For step-by-step Job inspection, dirty `schema_migrations` recovery, and invalid concurrent index cleanup, see [12 — Kubernetes and Helm](12-Kubernetes-and-Helm.md#migration-execution-failure-handling--recovery).
 
 ## 5. Episode 24: `chaos/gameday.sh` fails under Windows Git `core.autocrlf=true`
 - **Symptom**: `sh chaos/gameday.sh` fails on `set -eu\r` if checked out with CRLF line endings.

@@ -1,9 +1,40 @@
-bin/
+# Environment variables (keep .env.example template)
+.env
+.env.*
+!.env.example
+
+# Host-specific Compose overrides
+docker-compose.override.yml
+
 # Private keys and other secrets: never in git.
 secrets/
-# Coverage profiles, from make cover.
-cover.out
-# Local environment files and host-specific Compose overrides.
-.env
-docker-compose.override.yml
+
+# Go build artifacts and binaries
+bin/
 *.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Coverage profiles, from make cover or go test -coverprofile
+cover.out
+coverage.out
+coverage.html
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+
+# IDE and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local databases and dumps
+*.dump
+*.sql.gz
