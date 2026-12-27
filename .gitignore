@@ -3,3 +3,7 @@ bin/
 secrets/
 # Coverage profiles, from make cover.
 cover.out
+# Local environment files and host-specific Compose overrides.
+.env
+docker-compose.override.yml
+*.exe
