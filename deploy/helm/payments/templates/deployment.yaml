@@ -40,21 +40,6 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: {{- include "payments.selector" $ctx | nindent 14 }}
-      {{- if $svc.database }}
-      # The migrations, as the owner, before the new version starts.
-      initContainers:
-        - name: migrate
-          image: {{ $image }}
-          args: ["-migrate"]
-          envFrom: [{configMapRef: {name: {{ $name }}}}]
-          env:
-            - name: {{ upper $name }}_DATABASE_URL
-              valueFrom: {secretKeyRef: {name: {{ $svc.database }}, key: owner-url}}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
-      {{- end }}
       containers:
         - name: {{ $name }}
           image: {{ $image }}
