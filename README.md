@@ -1,102 +1,190 @@
-# Payments Backend in Go (Microservices)
+# Go Distributed Payments Backend
 
-Production-grade, 6-microservice payments backend built in Go across the 24-episode **Build a Production-Grade Payments Backend with Go Microservices** course ([upstream course repository](https://github.com/dev-marker/payments)), preserved with full chronological episode-by-episode Git history, architecture guides, and production fixes.
+A six-service distributed payments platform built in Go (`1.26+`), backed by isolated PostgreSQL 17 databases, Redis 8, NATS JetStream, mTLS, OpenTelemetry, Docker Compose, and Helm/Kubernetes.
 
-## Development History (Episodes 01–24)
+The system implements double-entry ledger accounting, idempotent money movement, saga-based transfers with holds and compensation, expiring FX conversions, velocity-based fraud screening, leader-elected reconciliation, signed outbound webhooks, and chaos-tested fault recovery.
 
-The `main` branch preserves the complete chronological progression from Episode 01 through Episode 24 (including the Episode 23 Helm single-pod `pre-install`/`pre-upgrade` migration Job fix, `.env.example` template, and architecture/episode documentation).
+---
 
-The Go module is named `github.com/fiston-user/payments` as built in the course so all imports, protobuf stubs, and `sqlc` packages build directly from clone.
+## Architecture Overview
 
-| Episode | Topic | What is built |
-|---|---|---|
-| 01 | Build a Production-Grade Payments Backend | Project setup (`go.mod`), `cmd/wallet` skeleton, and local Docker Compose infra |
-| 02 | Designing a Double-Entry Ledger | Double-entry ledger schema (`accounts`, `transactions`, `entries`, `account_balances`) and migrations |
-| 03 | Type-Safe SQL with `sqlc` + `pgx` | `sqlc` queries, `pgx` connection pool, and `wallet.Store` |
-| 04 | Config, Logging & Errors | Env config loader, `log/slog`, request IDs, HTTP middleware, and domain errors |
-| 05 | The Wallet API | Wallet creation, deposits, validation, and keyset cursor pagination |
-| 06 | Moving Money Safely | Concurrency-safe transfers with sorted `FOR UPDATE` row locks and serialization retries |
-| 07 | Idempotency Keys | PostgreSQL `idempotency_keys` with request fingerprinting and Redis cache fast path |
-| 08 | The Auth Service | `cmd/auth` with Argon2id passwords, EdDSA (Ed25519) JWT access tokens, and rotating refresh tokens |
-| 09 | gRPC Between Services | Protobuf/Buf contracts, gRPC wallet server, interceptors, error mapping, and deadline-aware client |
-| 10 | The API Gateway | `cmd/gateway` with JWT validation at the edge, Redis Lua rate limiting, CORS, timeouts, and user-owned wallets |
-| 11 | Events with NATS JetStream | Transactional `outbox` table, polling `outbox.Relay`, NATS JetStream `WALLET` stream, and `cmd/eventlog` |
-| 12 | Transfer Service & Sagas | `cmd/transfer` saga orchestrator (`pending` -> `funds_held` -> `completed` / compensation) with wallet holds |
-| 13 | Notification Service | `cmd/notification` idempotent consumer, backoff retries, SMTP via Mailpit, and PostgreSQL DLQ + replay |
-| 14 | Observability | OpenTelemetry tracing across HTTP, gRPC, and NATS (Jaeger), Prometheus metrics, and Grafana dashboards |
-| 15 | Testing Like a Pro | Testcontainers integration suites, table tests, ledger invariants, race/fuzz fixes, and `k6` load test |
-| 16 | Shipping It | Multi-stage Distroless `Dockerfile`, `/healthz`/`/readyz` probes with draining, embedded migrations, CI, and full Compose |
-| 17 | Outbound Webhooks | `cmd/webhook` HMAC-SHA256 signed webhook deliveries, SSRF-safe dialer, retries, replay, and `cmd/webhook-receiver` |
-| 18 | Multi-currency & FX | Expiring FX quotes, fixed-point rational math, 4-entry FX postings, and platform fees |
-| 19 | Fraud & Risk Checks | Redis sliding-window velocity limits (`velocity.lua`), risk rules engine, and manual review queue |
-| 20 | Reconciliation & Reporting | Advisory-lock leader election, nightly ledger reconciliation, and CSV statements / trial balances |
-| 21 | Security Hardening | Service-to-service mTLS (`cmd/devca`), least-privilege Postgres roles (`*_owner`/`*_app`), RBAC, `audit_log`, and `govulncheck` |
-| 22 | Performance | Realistic `k6` load test, mTLS `pprof`, reverse-proxy buffer pool, covering statement index (`CONCURRENTLY`), and report DB bulkhead |
-| 23 | Kubernetes & Helm | `kind` cluster manifests, unified Helm chart (`deploy/helm/payments`), autoscaling/PDBs, and single-pod `pre-install`/`pre-upgrade` migration Jobs |
-| 24 | Chaos & Final Verification | `cmd/chaos` game-day load & invariant verifier, Toxiproxy fault injection, `.env.example`, and complete docs |
-
-## System Architecture
-
-Six Go services in one module, each owning a dedicated PostgreSQL 17 database, communicating over HTTP, mTLS gRPC, and NATS JetStream:
-
-| Service | Ports | Responsibility |
-|---|---|---|
-| `gateway` | `8080` (internal `9080`, mTLS debug `9088`) | Public edge entry point: EdDSA JWT checks, Redis rate limits, security headers, routing |
-| `wallet` | `8081`, gRPC `9081`, internal `9091` | Double-entry ledger, holds, idempotency, FX conversion, reconciliation, CSV reports |
-| `auth` | `8082`, internal `9082` | Users, Argon2id passwords, EdDSA access tokens, rotating refresh tokens, RBAC |
-| `transfer` | `8083`, internal `9083` | Transfer sagas: hold, risk screening, capture/release, retries, compensation, audit log |
-| `notification` | `8084` | Email notifications from NATS events, idempotent consumer, PostgreSQL DLQ |
-| `webhook` | `8085` | HMAC-signed outbound webhook deliveries with retries, delivery log, and replay |
-
-Infrastructure (Docker Compose): PostgreSQL 17, Redis 8, NATS JetStream, Mailpit, Jaeger, Prometheus, Grafana, and Toxiproxy (`chaos` profile).
-
-Core financial invariants:
-- Monetary amounts are always `int64` minor units (never floats).
-- Balances are derived from `entries`; deferred triggers verify debits equal credits per currency on every transaction.
-- Money-moving writes enforce idempotency and publish events via transactional `outbox` tables.
-
-## Documentation
-
-Comprehensive architecture guides and per-episode study notes live in [`docs/`](docs/00-Project-Overview.md):
-- [Project Overview](docs/00-Project-Overview.md) · [Architecture](docs/01-Architecture.md) · [Tech Stack](docs/02-Technology-Stack.md) · [Environment Setup](docs/03-Environment-Setup.md)
-- [Database Design](docs/04-Database-Design.md) · [API Docs](docs/05-API-Documentation.md) · [gRPC](docs/06-gRPC-Communication.md) · [Events](docs/07-Event-Driven-Architecture.md) · [Sagas](docs/08-Saga-Pattern.md)
-- [Testing](docs/09-Testing-Strategy.md) · [Observability](docs/10-Observability.md) · [Docker & CI/CD](docs/11-Docker-and-CI-CD.md) · [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md)
-- [Security](docs/13-Security.md) · [Performance](docs/14-Performance.md) · [Chaos Engineering](docs/15-Chaos-Engineering.md) · [Troubleshooting](docs/16-Troubleshooting.md)
-- Episode Notes: [`docs/episodes/episode-01.md`](docs/episodes/episode-01.md) through [`docs/episodes/episode-24.md`](docs/episodes/episode-24.md)
-
-## Quick Start
-
-Prerequisites: Go 1.26+, Docker & Docker Compose, and GNU `make` (`sqlc`, `buf`, `migrate`, `kind`, `kubectl`, `helm` for codegen/K8s).
-
-```bash
-git clone https://github.com/Architag1503/Payments.git
-cd Payments
-
-cp .env.example .env                              # local host-side env overrides (never committed)
-make keys                                         # dev Ed25519 signing keys in gitignored secrets/
-make certs                                        # dev CA + mTLS certs in gitignored secrets/tls/
-docker compose --profile app up -d --build --wait # infrastructure, migrations, and all six services
+```text
+                          External Clients
+                                 │
+                                 ▼
+                   ┌───────────────────────────┐
+                   │     gateway (:8080)       │
+                   │  EdDSA JWT · Rate Limits  │
+                   │  CORS · Security Headers  │
+                   └─┬──────┬────────┬───────┬─┘
+         HTTP proxy  │      │        │       │  gRPC (mTLS :9081)
+      ┌──────────────┘      │        │       └─────────────────────┐
+      ▼                     ▼        ▼                             ▼
+┌───────────┐        ┌────────────┐ ┌───────────┐        ┌──────────────────┐
+│   auth    │        │  transfer  │ │  webhook  │        │      wallet      │
+│  (:8082)  │        │  (:8083)   │ │  (:8085)  │        │ (:8081 / :9081)  │
+└─────┬─────┘        └─────┬──────┘ └─────┬─────┘        └────────┬─────────┘
+      │                    │  gRPC mTLS   │                       │
+      │                    └──────────────┼──────────────────────►│
+      ▼                                   │                       ▼
+ [auth DB]             [transfer DB]      │                 [wallet DB]
+                       [Redis]            │                 [Redis]
+                           │              │                       │
+                           └──────┬───────┴─────────┬─────────────┘
+                              Transactional Outbox  │  NATS JetStream
+                                  │                 │  (WALLET, TRANSFER)
+                                  ▼                 ▼
+                           ┌──────────────────────────┐
+                           │   notification (:8084)   │
+                           │  DLQ · mTLS auth lookup  │
+                           │  SMTP -> Mailpit (:1025) │
+                           └────────────┬─────────────┘
+                                        ▼
+                                [notification DB]
 ```
 
-Send requests using the `.http` scenarios in [`api/`](api) (starting with [`api/gateway.http`](api/gateway.http)) or open local UIs:
+### Core Engineering Guarantees
 
-| UI | URL |
-|---|---|
-| Mailpit (emails) | http://localhost:8025 |
-| Jaeger (traces) | http://localhost:16686 |
-| Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 |
+- **Strict Integer Double-Entry Ledger:** All monetary values are represented as `int64` minor units (never floating-point). Every `transactions` record creates balanced `debit` and `credit` rows in `entries`, enforced at `COMMIT` via `DEFERRABLE` PostgreSQL constraint triggers (`check_transaction_balanced`). Ledger tables are append-only via triggers (`forbid_ledger_changes`) and database role permissions, while balances are derived dynamically through `account_balances`.
+- **Idempotency & Concurrency Safety:** Money-moving endpoints enforce SHA-256 request-fingerprint idempotency backed by PostgreSQL (`idempotency_keys`) and a Redis fast path. Direct ledger transfers lock accounts in sorted UUID order (`FOR UPDATE`) and retry serialization/deadlock errors (`40001`/`40P01`).
+- **Saga Orchestration & Transactional Outbox:** Cross-service transfers coordinate `hold -> risk screening -> capture/release` steps over mTLS gRPC with durable saga state and compensation on failures. Domain events (`wallet.events.*`, `transfer.events.*`) are persisted atomically alongside business writes in `outbox` tables and relayed to NATS JetStream with deduplication IDs.
+- **Zero-Trust Internal Networking & Least Privilege:** Internal HTTP/gRPC paths use mutual TLS (`internal/platform/mtls`) with SAN-based caller allowlists, Ed25519 JWT validation, and separate `<service>_owner` (migration-only) vs. `<service>_app` (runtime) PostgreSQL roles.
+- **Safe Kubernetes Schema Rollouts:** Schema migrations run in single-pod Helm `pre-install`/`pre-upgrade` `Job`s (`deploy/helm/payments/templates/migrate-job.yaml`) rather than deployment `initContainers`, eliminating multi-replica `pg_advisory_lock` / `CREATE INDEX CONCURRENTLY` races and preventing HPA scale-outs from running migrations.
 
-## Tests & Validation
+---
+
+## Services & Supporting Binaries
+
+| Component | Entrypoint | Ports | Responsibilities |
+|---|---|---|---|
+| **Gateway** | [`cmd/gateway`](cmd/gateway) | `8080`, internal `9080`, mTLS `9088` | Public API edge, EdDSA JWT checks, Redis Lua token-bucket rate limiting, timeouts, reverse proxy & gRPC translation |
+| **Wallet** | [`cmd/wallet`](cmd/wallet) | `8081`, gRPC `9081`, internal `9091` | Double-entry ledger, deposits, holds/capture/release, idempotency, expiring FX quotes, leader-elected reconciliation, CSV reports |
+| **Auth** | [`cmd/auth`](cmd/auth) | `8082`, internal `9082` | User registration/login, Argon2id hashing, Ed25519 JWT issuance, rotating refresh tokens with reuse detection, RBAC (`reviewer`) |
+| **Transfer** | [`cmd/transfer`](cmd/transfer) | `8083`, internal `9083` | Transfer saga engine, Redis sliding-window velocity limits, risk rules engine, manual review workflow, immutable `audit_log` |
+| **Notification** | [`cmd/notification`](cmd/notification) | `8084` | Idempotent NATS JetStream consumer, backoff retries, PostgreSQL dead-letter queue (`-replay-dead-letters`), SMTP delivery |
+| **Webhook** | [`cmd/webhook`](cmd/webhook) | `8085` | Merchant endpoint registry, HMAC-SHA256 webhook signing, SSRF-safe HTTP dialer, exponential retry worker, manual replay |
+
+Supporting tools under [`cmd/`](cmd):
+- [`cmd/devca`](cmd/devca) — Development CA and per-service mTLS certificate generator (`secrets/tls/*`).
+- [`cmd/eventlog`](cmd/eventlog) — Durable NATS JetStream inspector for `wallet.events.>`.
+- [`cmd/webhook-receiver`](cmd/webhook-receiver) — Local merchant receiver verifying webhook signatures and deduplication headers.
+- [`cmd/chaos`](cmd/chaos) — Concurrent load generator and 6-point post-chaos financial invariant verifier.
+
+---
+
+## Repository Structure
+
+```text
+.
+├── api/                 # VS Code REST Client scenarios (gateway, transfers, fx, risk, reports, webhooks)
+├── chaos/               # Chaos Game Day fault injection script (gameday.sh) and saga inspection SQL
+├── cmd/                 # Service entrypoints, config loaders, and operational CLI binaries
+├── db/                  # Embedded migrations loader (migrations.go), SQL migrations, and sqlc queries
+├── deploy/
+│   ├── chaos/           # Toxiproxy configuration for gRPC/HTTP fault injection
+│   ├── grafana/         # Provisioned datasources and Payments dashboard JSON
+│   ├── helm/payments/   # Unified Helm chart (Deployments, pre-upgrade migration Jobs, HPA, PDB, Services)
+│   ├── kind/            # 3-node kind cluster config and in-cluster Postgres/Redis/NATS/Mailpit + NetworkPolicy
+│   ├── postgres/        # Init scripts for least-privilege roles, databases, and pg_stat_statements
+│   └── prometheus/      # Scrape configuration across all services
+├── docs/                # Architecture references (00–16) and episode-by-episode engineering notes (01–24)
+├── gen/                 # Generated protobuf and gRPC Go stubs
+├── internal/            # Domain packages (wallet, auth, transfer, notification, webhook, gateway, fx) & platform libs
+├── loadtest/            # k6 transfer load script and PostgreSQL statement/saga analysis queries
+├── proto/               # Protobuf service contracts validated with buf
+└── scripts/             # Sample local traffic generator
+```
+
+---
+
+## Quick Start (Docker Compose)
+
+### Prerequisites
+- Go `1.26+` (module targets `go 1.26.11`; `github.com/fiston-user/payments`)
+- Docker & Docker Compose
+- GNU `make` and OpenSSL (`sqlc`, `buf`, `migrate`, `kind`, `kubectl`, `helm` optional for codegen/K8s)
+
+### 1. Generate Local Keys, Certificates, and Environment Config
 
 ```bash
-make test             # fast unit tests (-short)
-make test-integration # full test suite against real Postgres, Redis & NATS via Testcontainers
-make test-race        # full suite with Go race detector (CI)
-make loadtest         # k6 transfer load test against running Compose stack
+cp .env.example .env    # local host overrides (gitignored; never commit real secrets)
+make keys               # generates throwaway Ed25519 signing keys in secrets/
+make certs              # generates development CA & mTLS certificates in secrets/tls/
+```
+
+> **Windows host note:** If a native Windows Redis service (`3.0.x`) already listens on port `6379`, map Compose's Redis 8 container to `127.0.0.1:6380:6379` via a gitignored `docker-compose.override.yml` and point `*_REDIS_URL` / `REDIS_TEST_URL` in `.env` to `:6380`. See [Environment Setup](docs/03-Environment-Setup.md) for details.
+
+### 2. Start Infrastructure and Services
+
+```bash
+# Infrastructure only (Postgres 17, Redis 8, NATS JetStream, Mailpit, Jaeger, Prometheus, Grafana)
+docker compose up -d --wait
+
+# Full stack (infrastructure + one-shot migration containers + all 6 Distroless services)
+docker compose --profile app up -d --build --wait
+```
+
+Once running, exercise end-to-end API flows via [`api/gateway.http`](api/gateway.http) (or `fx.http`, `transfers.http`, `risk.http`, `reports.http`, `webhooks.http`) and inspect local observability UIs:
+
+| Tool | Address | Purpose |
+|---|---|---|
+| API Gateway | `http://localhost:8080` | Public REST entrypoint |
+| Mailpit | `http://localhost:8025` | Captured outbound notification emails |
+| Jaeger | `http://localhost:16686` | Distributed OpenTelemetry traces (HTTP, gRPC, NATS) |
+| Prometheus | `http://localhost:9090` | Scraped Go runtime, HTTP/gRPC, outbox, and DB pool metrics |
+| Grafana | `http://localhost:3000` | Pre-provisioned dashboards |
+
+---
+
+## Testing, Static Analysis & Chaos Verification
+
+```bash
+# Fast unit tests (no Docker required)
+make test
+
+# Static checks and contract linting
+go vet ./...
+go tool staticcheck ./...
+go tool govulncheck ./...
+buf lint
+
+# Full integration suite against isolated Testcontainers (Postgres, Redis, NATS)
+make test-integration
+make test-race
+
+# k6 load test against running Compose stack
+make loadtest
+
+# Toxiproxy chaos Game Day + post-chaos ledger invariant verification
+make chaos-up
+go run ./cmd/chaos -duration 3m -faults chaos/gameday.sh
+```
+
+---
+
+## Kubernetes & Helm Deployment
+
+The Helm chart in [`deploy/helm/payments`](deploy/helm/payments) deploys all six microservices, `PodDisruptionBudget`s, headless gRPC service discovery (`wallet-grpc`), and CPU autoscaling (`wallet` HPA `2`–`4` replicas):
+
+```bash
 helm lint deploy/helm/payments -f deploy/helm/payments/values-kind.yaml --set image.tag=dev
 ```
 
+Database schema migrations run exclusively via single-pod `pre-install,pre-upgrade` Helm hook Jobs (`templates/migrate-job.yaml`, `completions: 1`, `parallelism: 1`) as each service's `*_owner` role before application `Deployment` pods roll out. See [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md) for kind cluster setup, `k8s-secrets`, and failed migration Job recovery procedures.
+
+---
+
+## Documentation
+
+Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):
+
+- **Architecture & Core Design:** [Project Overview](docs/00-Project-Overview.md) · [System Architecture](docs/01-Architecture.md) · [Tech Stack](docs/02-Technology-Stack.md) · [Database Design](docs/04-Database-Design.md)
+- **APIs & Distributed Flows:** [API Documentation](docs/05-API-Documentation.md) · [gRPC Communication](docs/06-gRPC-Communication.md) · [Event-Driven Architecture](docs/07-Event-Driven-Architecture.md) · [Saga Pattern](docs/08-Saga-Pattern.md)
+- **Operations & Reliability:** [Environment Setup](docs/03-Environment-Setup.md) · [Testing Strategy](docs/09-Testing-Strategy.md) · [Observability](docs/10-Observability.md) · [Docker & CI/CD](docs/11-Docker-and-CI-CD.md) · [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md) · [Security](docs/13-Security.md) · [Performance](docs/14-Performance.md) · [Chaos Engineering](docs/15-Chaos-Engineering.md) · [Troubleshooting](docs/16-Troubleshooting.md)
+- **Incremental Build Notes:** [`docs/episodes/episode-01.md`](docs/episodes/episode-01.md) – [`docs/episodes/episode-24.md`](docs/episodes/episode-24.md)
+
+---
+
 ## License
 
-[MIT](LICENSE) (upstream course code `Copyright (c) 2026 dev-marker`). This repository is educational/reference code; treat it as a starting point rather than a drop-in production system for real money.
+Licensed under the [MIT License](LICENSE). Built as educational reference infrastructure based on the *Build a Production-Grade Payments Backend with Go Microservices* curriculum; review and harden secrets management, key rotation, and compliance controls before any production financial use.
