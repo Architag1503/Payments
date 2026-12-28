@@ -96,3 +96,88 @@ func TestSandboxDeterministicScenariosAndWebhookVerification(t *testing.T) {
 		t.Fatalf("expected retryable timeout with 2 attempts, got err=%v attempts=%d", err, len(attempts))
 	}
 }
+
+func TestProviderCapabilitiesRegistryAndOutcomeClassification(t *testing.T) {
+	sbxA := sandbox.New(sandbox.Config{
+		Name:              "sandbox_a",
+		Currencies:        []string{"INR", "USD"},
+		Methods:           []string{"card", "upi"},
+		Regions:           []string{"IN"},
+		MinAmount:         100,
+		MaxAmount:         500_000,
+		Priority:          1,
+		SupportsRefunds:   true,
+		SupportsCapture:   true,
+		SupportsRecurring: false,
+	})
+	sbxB := sandbox.New(sandbox.Config{
+		Name:       "sandbox_b",
+		Currencies: []string{"USD", "EUR"},
+		Methods:    []string{"card"},
+		Regions:    []string{"US", "EU"},
+		Priority:   2,
+	})
+
+	reg := provider.NewRegistry(sbxA)
+	if err := reg.RegisterStrict(sbxA); !errors.Is(err, provider.ErrDuplicateProvider) {
+		t.Fatalf("expected ErrDuplicateProvider on duplicate registration, got %v", err)
+	}
+	if err := reg.RegisterStrict(sbxB); err != nil {
+		t.Fatalf("RegisterStrict sbxB: %v", err)
+	}
+
+	capsA, err := reg.CapabilitiesFor(t.Context(), "sandbox_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := capsA.ValidateEligibility(provider.EligibilityCheck{
+		Method: "card", Currency: "INR", Region: "IN", Amount: 250_000, Environment: provider.EnvironmentSandbox,
+	}); err != nil {
+		t.Fatalf("expected eligible for IN/INR/card: %v", err)
+	}
+	if err := capsA.ValidateEligibility(provider.EligibilityCheck{
+		Method: "card", Currency: "INR", Region: "US", Amount: 250_000, Environment: provider.EnvironmentSandbox,
+	}); !errors.Is(err, provider.ErrUnsupportedRegion) {
+		t.Fatalf("expected ErrUnsupportedRegion for US on IN provider, got %v", err)
+	}
+	if err := capsA.ValidateEligibility(provider.EligibilityCheck{
+		Method: "card", Currency: "INR", Region: "IN", Amount: 10, Environment: provider.EnvironmentSandbox,
+	}); !errors.Is(err, provider.ErrAmountOutOfBounds) {
+		t.Fatalf("expected ErrAmountOutOfBounds, got %v", err)
+	}
+
+	// Disabling highest-priority provider falls back ResolveMethod to sbxB for USD/card.
+	if err := reg.SetEnabled("sandbox_a", false); err != nil {
+		t.Fatal(err)
+	}
+	p, err := reg.ResolveMethod("card", "USD")
+	if err != nil || p.Name() != "sandbox_b" {
+		t.Fatalf("expected fallback to sandbox_b when sandbox_a disabled, got %v %v", p, err)
+	}
+
+	// Ambiguous timeout must NOT retry blindly and must resolve via VerifyPayment/FetchPayment.
+	pid := uuid.New()
+	var ambAttempts []provider.AttemptRecord
+	_, ambErr := provider.ExecuteWithPolicy(
+		t.Context(),
+		provider.Policy{Timeout: 50 * time.Millisecond, MaxAttempts: 3, BaseBackoff: time.Millisecond},
+		func(r provider.AttemptRecord) { ambAttempts = append(ambAttempts, r) },
+		func(r provider.CheckoutResult) (string, string) { return r.ProviderReference, "pending" },
+		func(ctx context.Context) (provider.CheckoutResult, error) {
+			return sbxA.CreateCheckoutSession(ctx, provider.CreateCheckoutRequest{
+				PaymentID: pid, Amount: 250_000, Currency: "INR", PaymentMethod: "card", Scenario: sandbox.ScenarioAmbiguousTimeout,
+			})
+		},
+	)
+	if !errors.Is(ambErr, provider.ErrAmbiguousOutcome) || len(ambAttempts) != 1 || ambAttempts[0].Status != "unknown" {
+		t.Fatalf("ambiguous outcome handling failed: err=%v attempts=%+v", ambErr, ambAttempts)
+	}
+	cls, out, _ := provider.ClassifyError(ambErr)
+	if provider.IsSafeToFailover(out, cls) {
+		t.Fatal("ambiguous timeout must never allow blind failover")
+	}
+	st, err := sbxA.VerifyPayment(t.Context(), provider.VerifyRequest{PaymentID: pid})
+	if err != nil || st.Status != provider.StatusSucceeded {
+		t.Fatalf("expected VerifyPayment to discover SUCCEEDED after ambiguous timeout, got %+v err=%v", st, err)
+	}
+}
