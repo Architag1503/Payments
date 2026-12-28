@@ -59,6 +59,7 @@ const RANGE_MULTIPLIER = { "24h": 0.28, "7d": 1, "30d": 3.4, "90d": 8.6, custom:
 
 export function DashboardView() {
   const dateRange = useUIStore((s) => s.dateRange);
+  const activeWorkspace = useUIStore((s) => s.activeWorkspace);
   const [selectedTx, setSelectedTx] = useState<LedgerEntry | null>(null);
 
   const dashboardQ = useQuery({ queryKey: ["dashboard"], queryFn: () => reportRepository.getDashboard() });
@@ -92,55 +93,37 @@ export function DashboardView() {
   return (
     <PageFade>
       <PageHeader
-        title="Financial Command Center"
-        description="Unified treasury balance, ledger velocity, saga transfers, risk alerts, and webhook telemetry."
-        breadcrumbs={[{ label: "Paynest", href: "/dashboard" }, { label: "Dashboard" }]}
+        title="Good morning, welcome back."
+        description={`Here's what's happening across your financial operations (${activeWorkspace}).`}
+        breadcrumbs={[{ label: "Paynest", href: "/dashboard" }, { label: "Overview" }]}
         actions={
           <>
             <DateRangePicker />
             <Button asChild size="sm">
-              <Link href="/transfers">New Transfer</Link>
+              <Link href="/dashboard/transfers">New Transfer</Link>
             </Button>
           </>
         }
       />
 
-      {/* 8 Core KPI Cards */}
+      {/* Primary KPI Overview Cards */}
       <StaggerGrid className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StaggerItem>
-          <StatCard
-            label="Total Balance"
-            value={<CurrencyAmount amountMinor={m.totalBalanceMinor} currency="USD" />}
-            hint="Multi-wallet USD equivalent"
-            trend="+8.4%"
-            trendTone="up"
-            icon={<Wallet className="h-4 w-4" />}
-            accent="blue"
-          />
-        </StaggerItem>
         <StaggerItem>
           <StatCard
             label="Available Balance"
             value={<CurrencyAmount amountMinor={m.availableBalanceMinor} currency="USD" />}
-            hint="Ready for instant movement"
-            icon={<CheckCircle2 className="h-4 w-4" />}
+            hint="Ready for instant settlement"
+            trend="+8.4%"
+            trendTone="up"
+            icon={<Wallet className="h-4 w-4" />}
             accent="emerald"
           />
         </StaggerItem>
         <StaggerItem>
           <StatCard
-            label="Held Balance"
-            value={<CurrencyAmount amountMinor={m.heldBalanceMinor} currency="USD" />}
-            hint="Active escrow & review holds"
-            icon={<Lock className="h-4 w-4" />}
-            accent="amber"
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <StatCard
-            label="Total Incoming"
+            label="Total Processed Volume"
             value={<CurrencyAmount amountMinor={Math.round(m.incomingMinor * factor)} currency="USD" />}
-            hint={`Window: ${dateRange}`}
+            hint={`Period: ${dateRange}`}
             trend="+12.1%"
             trendTone="up"
             icon={<ArrowDownLeft className="h-4 w-4" />}
@@ -149,73 +132,92 @@ export function DashboardView() {
         </StaggerItem>
         <StaggerItem>
           <StatCard
-            label="Total Outgoing"
-            value={<CurrencyAmount amountMinor={Math.round(m.outgoingMinor * factor)} currency="USD" />}
-            hint={`Window: ${dateRange}`}
-            icon={<ArrowUpRight className="h-4 w-4" />}
-            accent="violet"
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <StatCard
-            label="Successful Transactions"
+            label="Successful Payments"
             value={<span className="font-mono">{m.successfulCount}</span>}
-            hint="Balanced at commit"
+            hint="Verified at COMMIT"
             trend="97.4% rate"
             trendTone="up"
-            icon={<Activity className="h-4 w-4" />}
-            accent="emerald"
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <StatCard
-            label="Failed Transactions"
-            value={<span className="font-mono">{m.failedCount}</span>}
-            hint="Rejected or compensated"
-            icon={<XCircle className="h-4 w-4" />}
-            accent="rose"
+            icon={<CheckCircle2 className="h-4 w-4" />}
+            accent="blue"
           />
         </StaggerItem>
         <StaggerItem>
           <StatCard
             label="Pending Transactions"
             value={<span className="font-mono">{m.pendingCount}</span>}
-            hint="Saga & manual review"
+            hint="Sagas & review holds"
             icon={<Clock className="h-4 w-4" />}
             accent="amber"
           />
         </StaggerItem>
       </StaggerGrid>
 
-      {/* Primary Charts */}
+      {/* Secondary Ledger Telemetry Strip */}
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Total Custody Balance"
+          value={<CurrencyAmount amountMinor={m.totalBalanceMinor} currency="USD" />}
+          hint="Combined multi-wallet equiv"
+          icon={<Activity className="h-4 w-4" />}
+          accent="blue"
+        />
+        <StatCard
+          label="Held Reserve Balance"
+          value={<CurrencyAmount amountMinor={m.heldBalanceMinor} currency="USD" />}
+          hint="Active escrow & review holds"
+          icon={<Lock className="h-4 w-4" />}
+          accent="amber"
+        />
+        <StatCard
+          label="Total Outgoing"
+          value={<CurrencyAmount amountMinor={Math.round(m.outgoingMinor * factor)} currency="USD" />}
+          hint={`Period: ${dateRange}`}
+          icon={<ArrowUpRight className="h-4 w-4" />}
+          accent="violet"
+        />
+        <StatCard
+          label="Failed / Reversed"
+          value={<span className="font-mono">{m.failedCount}</span>}
+          hint="Rejected or compensated"
+          icon={<XCircle className="h-4 w-4" />}
+          accent="rose"
+        />
+      </div>
+
+      {/* Financial Charts */}
       <div className="mt-6 grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           <ChartCard
             title="Payment Volume Over Time"
-            description={`Settled volume (${dateRange}) in USD display normalized units`}
+            description={`Settled flow (${dateRange}) in USD normalized minor-unit scale`}
+            isEmpty={series.length === 0}
           >
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={series}>
                   <defs>
                     <linearGradient id="pnVolGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#4F8CFF" stopOpacity={0.45} />
-                      <stop offset="95%" stopColor="#4F8CFF" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#635BFF" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="#635BFF" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                  <XAxis dataKey="date" stroke="#6F7F9E" fontSize={12} />
-                  <YAxis stroke="#6F7F9E" fontSize={12} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="date" stroke="#75829A" fontSize={12} />
+                  <YAxis stroke="#75829A" fontSize={12} />
                   <Tooltip content={<ChartTooltip valueFormatter={(v) => `$${Number(v).toLocaleString()}`} />} />
-                  <Area type="monotone" dataKey="volume" name="Volume" stroke="#43D9F5" strokeWidth={2.5} fill="url(#pnVolGrad)" isAnimationActive={false} />
+                  <Area type="monotone" dataKey="volume" name="Volume" stroke="#27C5FF" strokeWidth={2.2} fill="url(#pnVolGrad)" isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
         </div>
 
-        <div className="lg:col-span-4">
-          <ChartCard title="Transaction Status Distribution" description="Completed vs held vs failed">
+        <div className="min-w-0 lg:col-span-4">
+          <ChartCard
+            title="Transaction Distribution"
+            description="Completed vs. held vs. failed"
+            isEmpty={m.statusDistribution.length === 0}
+          >
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -224,8 +226,8 @@ export function DashboardView() {
                     dataKey="value"
                     nameKey="name"
                     innerRadius={58}
-                    outerRadius={88}
-                    paddingAngle={4}
+                    outerRadius={86}
+                    paddingAngle={3}
                     isAnimationActive={false}
                   >
                     {m.statusDistribution.map((entry) => (
@@ -240,35 +242,43 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* Secondary Charts */}
+      {/* Incoming vs Outgoing + Success Rate */}
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          <ChartCard title="Income vs Expense" description="Daily inflows and outflows comparison">
+        <div className="min-w-0 lg:col-span-6">
+          <ChartCard
+            title="Incoming vs. Outgoing Money"
+            description="Daily credit and debit comparison"
+            isEmpty={series.length === 0}
+          >
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={series}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                  <XAxis dataKey="date" stroke="#6F7F9E" fontSize={12} />
-                  <YAxis stroke="#6F7F9E" fontSize={12} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="date" stroke="#75829A" fontSize={12} />
+                  <YAxis stroke="#75829A" fontSize={12} />
                   <Tooltip content={<ChartTooltip valueFormatter={(v) => `$${Number(v).toLocaleString()}`} />} />
-                  <Bar dataKey="incoming" name="Incoming" fill="#35D6A0" radius={[6, 6, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="outgoing" name="Outgoing" fill="#815BFF" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="incoming" name="Incoming" fill="#22C58B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="outgoing" name="Outgoing" fill="#635BFF" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
         </div>
 
-        <div className="lg:col-span-6">
-          <ChartCard title="Transaction Success Rate (%)" description="Commit & authorization settlement health">
+        <div className="min-w-0 lg:col-span-6">
+          <ChartCard
+            title="Transaction Success Rate (%)"
+            description="Commit & authorization settlement health"
+            isEmpty={series.length === 0}
+          >
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={series}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                  <XAxis dataKey="date" stroke="#6F7F9E" fontSize={12} />
-                  <YAxis domain={[92, 100]} stroke="#6F7F9E" fontSize={12} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="date" stroke="#75829A" fontSize={12} />
+                  <YAxis domain={[92, 100]} stroke="#75829A" fontSize={12} />
                   <Tooltip content={<ChartTooltip valueFormatter={(v) => `${v}%`} />} />
-                  <Line type="monotone" dataKey="successRate" name="Success %" stroke="#4F8CFF" strokeWidth={2.5} dot={{ r: 3, fill: "#43D9F5" }} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="successRate" name="Success %" stroke="#27C5FF" strokeWidth={2.2} dot={{ r: 3, fill: "#635BFF" }} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -276,22 +286,22 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* Currency Distribution + Risk Alerts + Wallet Summary */}
+      {/* Revenue / Currency Breakdown + Pending Actions & Risk + System Activity */}
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle>Currency Distribution</CardTitle>
+            <CardTitle>Currency Breakdown</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {m.currencyDistribution.map((c) => (
               <div key={c.currency} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-[#F5F7FF]">{c.currency}</span>
-                  <span className="font-mono text-[#9AA8C4]">
+                  <span className="font-mono font-semibold text-[var(--pn-text)]">{c.currency}</span>
+                  <span className="font-mono tabular-money text-[var(--pn-text-secondary)]">
                     <CurrencyAmount amountMinor={c.minor} currency={c.currency} /> ({c.share}%)
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
                   <div className="h-full rounded-full" style={{ width: `${c.share}%`, backgroundColor: c.color }} />
                 </div>
               </div>
@@ -301,21 +311,21 @@ export function DashboardView() {
 
         <Card className="lg:col-span-4">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Risk Alerts &amp; Pending Reviews</CardTitle>
-            <Link href="/risk" className="text-xs text-[#43D9F5] hover:underline">Open queue</Link>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-[var(--pn-warning)]" /> Pending Actions &amp; Risk
+            </CardTitle>
+            <Link href="/dashboard/risk" className="text-xs text-[var(--pn-cyan)] hover:underline">
+              Review Queue
+            </Link>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {risks.map((r) => (
-              <div key={r.id} className="rounded-xl border border-slate-400/15 bg-[#0C1224] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F5F7FF]">
-                    <ShieldAlert className="h-3.5 w-3.5 text-[#F5B95B]" />
-                    <CurrencyAmount amountMinor={r.amount.amount} currency={r.amount.currency} />
-                  </span>
-                  <StatusBadge status={r.status} />
+          <CardContent className="space-y-2.5">
+            {risks.slice(0, 3).map((r) => (
+              <div key={r.id} className="flex items-center justify-between rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] p-3 text-xs">
+                <div className="min-w-0 pr-2">
+                  <p className="truncate font-medium text-[var(--pn-text)]">{r.account_label}</p>
+                  <p className="truncate font-mono text-[11px] text-[var(--pn-text-muted)]">{r.rule} • Score {r.score}/100</p>
                 </div>
-                <p className="mt-1 text-[11px] text-[#9AA8C4]">{r.account_label}</p>
-                <p className="mt-1 font-mono text-[10px] text-[#6F7F9E]">{r.rule}</p>
+                <StatusBadge status={r.status} />
               </div>
             ))}
           </CardContent>
@@ -323,18 +333,20 @@ export function DashboardView() {
 
         <Card className="lg:col-span-4">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Webhook &amp; System Signals</CardTitle>
-            <Link href="/webhooks" className="text-xs text-[#43D9F5] hover:underline">Inspect</Link>
+            <CardTitle>System &amp; Webhook Activity</CardTitle>
+            <Link href="/dashboard/developers/webhooks" className="text-xs text-[var(--pn-cyan)] hover:underline">
+              Inspect
+            </Link>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="rounded-xl border border-slate-400/15 bg-[#0C1224] p-3 text-xs">
-              <p className="text-[#9AA8C4]">Registered Webhook Endpoints</p>
-              <p className="mt-1 font-mono text-lg font-semibold text-[#F5F7FF]">{endpoints.length} active</p>
+          <CardContent className="space-y-2.5">
+            <div className="rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] p-3 text-xs">
+              <p className="text-[var(--pn-text-secondary)]">Active Webhook Endpoints</p>
+              <p className="mt-1 font-mono text-lg font-semibold text-[var(--pn-text)]">{endpoints.length}</p>
             </div>
             {notifications.slice(0, 2).map((n) => (
-              <div key={n.id} className="rounded-xl border border-slate-400/15 bg-[#0C1224] p-3 text-xs">
-                <p className="font-medium text-[#F5F7FF]">{n.title}</p>
-                <p className="mt-0.5 text-[11px] text-[#9AA8C4] line-clamp-1">{n.body}</p>
+              <div key={n.id} className="rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] p-3 text-xs">
+                <p className="font-medium text-[var(--pn-text)]">{n.title}</p>
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--pn-text-secondary)]">{n.body}</p>
               </div>
             ))}
           </CardContent>
@@ -343,10 +355,10 @@ export function DashboardView() {
 
       {/* Wallet Summary + Recent Transfers */}
       <div className="mt-6 grid gap-5 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-5">
+        <div className="min-w-0 space-y-3 lg:col-span-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[#F5F7FF]">Wallet Summary</h2>
-            <Link href="/wallet" className="text-xs text-[#43D9F5] hover:underline">All wallets</Link>
+            <h2 className="text-sm font-semibold text-[var(--pn-text)]">Wallet Summary</h2>
+            <Link href="/dashboard/wallets" className="text-xs text-[var(--pn-cyan)] hover:underline">All wallets</Link>
           </div>
           <div className="grid gap-4">
             {wallets.slice(0, 2).map((w) => (
@@ -355,20 +367,20 @@ export function DashboardView() {
           </div>
         </div>
 
-        <Card className="lg:col-span-7">
+        <Card className="min-w-0 lg:col-span-7">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Recent Transfers</CardTitle>
-            <Link href="/transfers" className="text-xs text-[#43D9F5] hover:underline">New transfer</Link>
+            <Link href="/dashboard/transfers" className="text-xs text-[var(--pn-cyan)] hover:underline">New transfer</Link>
           </CardHeader>
-          <CardContent className="divide-y divide-slate-400/10">
+          <CardContent className="divide-y divide-[var(--pn-border-subtle)]">
             {transfers.map((trf) => (
               <div key={trf.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
                 <div>
-                  <p className="font-medium text-[#F5F7FF]">{trf.recipient_label || trf.to}</p>
-                  <p className="font-mono text-[11px] text-[#6F7F9E]">{trf.id}</p>
+                  <p className="font-medium text-[var(--pn-text)]">{trf.recipient_label || trf.to}</p>
+                  <p className="font-mono text-[11px] text-[var(--pn-text-muted)]">{trf.id}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <CurrencyAmount amountMinor={trf.amount} currency={trf.currency} />
+                  <CurrencyAmount amountMinor={trf.amount} currency={trf.currency} className="tabular-money" />
                   <StatusBadge status={trf.state} />
                 </div>
               </div>
@@ -378,10 +390,10 @@ export function DashboardView() {
       </div>
 
       {/* Recent Transactions Table */}
-      <div className="mt-6 space-y-3">
+      <div className="mt-6 min-w-0 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[#F5F7FF]">Recent Transactions</h2>
-          <Link href="/transactions" className="text-xs text-[#43D9F5] hover:underline">
+          <h2 className="text-sm font-semibold text-[var(--pn-text)]">Recent Transactions</h2>
+          <Link href="/dashboard/transactions" className="text-xs text-[var(--pn-cyan)] hover:underline">
             Explore full ledger
           </Link>
         </div>
@@ -396,25 +408,25 @@ export function DashboardView() {
           </SheetHeader>
           {selectedTx && (
             <div className="space-y-4 text-xs">
-              <div className="rounded-xl border border-slate-400/15 bg-[#111A30] p-4 space-y-2">
-                <p className="text-[#9AA8C4]">Amount</p>
-                <p className="text-2xl font-semibold text-[#F5F7FF]">
+              <div className="space-y-2 rounded-xl border border-[var(--pn-border)] bg-[var(--pn-surface)] p-4">
+                <p className="text-[var(--pn-text-secondary)]">Amount</p>
+                <p className="tabular-money text-2xl font-semibold text-[var(--pn-text)]">
                   <CurrencyAmount amountMinor={selectedTx.amount.amount} currency={selectedTx.amount.currency} includeCode />
                 </p>
                 <StatusBadge status={selectedTx.status || "completed"} />
               </div>
-              <dl className="space-y-2.5 rounded-xl border border-slate-400/15 bg-[#111A30] p-4">
+              <dl className="space-y-2.5 rounded-xl border border-[var(--pn-border)] bg-[var(--pn-surface)] p-4">
                 <div>
-                  <dt className="text-[#6F7F9E]">Transaction ID</dt>
-                  <dd className="font-mono text-[#43D9F5] break-all">{selectedTx.transaction_id}</dd>
+                  <dt className="text-[var(--pn-text-muted)]">Transaction ID</dt>
+                  <dd className="break-all font-mono text-[var(--pn-cyan)]">{selectedTx.transaction_id}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6F7F9E]">Reference</dt>
-                  <dd className="text-[#F5F7FF]">{selectedTx.reference || "—"}</dd>
+                  <dt className="text-[var(--pn-text-muted)]">Reference</dt>
+                  <dd className="text-[var(--pn-text)]">{selectedTx.reference || "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#6F7F9E]">Idempotency Key</dt>
-                  <dd className="font-mono text-[#E2E8F8]">{selectedTx.idempotency_key || "—"}</dd>
+                  <dt className="text-[var(--pn-text-muted)]">Idempotency Key</dt>
+                  <dd className="font-mono text-[var(--pn-text-secondary)]">{selectedTx.idempotency_key || "—"}</dd>
                 </div>
               </dl>
             </div>

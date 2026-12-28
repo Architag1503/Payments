@@ -9,6 +9,7 @@ import { ConfirmDialog, FeatureComingSoon } from "@/components/dashboard/StateCa
 import { PageFade } from "@/components/motion/MotionPrimitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatDateTimeUTC } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function EscrowPage() {
@@ -41,7 +42,7 @@ export default function EscrowPage() {
                   <StatusBadge status={e.state} />
                 </div>
                 <p className="text-xs text-[#9AA8C4]">
-                  {e.buyer} -&gt; {e.beneficiary} • Updated {new Date(e.updatedAt).toLocaleString()}
+                  {e.buyer} -&gt; {e.beneficiary} • Updated {formatDateTimeUTC(e.updatedAt)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">

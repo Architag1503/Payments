@@ -1,27 +1,47 @@
 :root {
-  --pn-bg: #070b18;
-  --pn-bg-secondary: #0c1224;
-  --pn-surface: #111a30;
-  --pn-surface-elevated: #17223b;
-  --pn-border: rgba(148, 163, 184, 0.14);
-  --pn-border-strong: rgba(148, 163, 184, 0.26);
+  /* Tier 1 + 2 Obsidian Surface Hierarchy */
+  --pn-bg: #080b12;
+  --pn-bg-secondary: #0d1220;
+  --pn-surface: #121a29;
+  --pn-surface-elevated: #182235;
+  --pn-glass: rgba(255, 255, 255, 0.045);
+  --pn-glass-strong: rgba(13, 18, 32, 0.84);
 
-  --pn-primary: #4f8cff;
-  --pn-primary-hover: #659bff;
-  --pn-secondary: #815bff;
-  --pn-cyan: #43d9f5;
-  --pn-ice: #bfd6ff;
+  /* Architectural Borders & High-Contrast Control Edges */
+  --pn-border: rgba(255, 255, 255, 0.09);
+  --pn-border-strong: rgba(255, 255, 255, 0.18);
+  --pn-border-subtle: rgba(255, 255, 255, 0.055);
+  --pn-border-focus: rgba(99, 91, 255, 0.72);
 
-  --pn-text: #f5f7ff;
-  --pn-text-secondary: #9aa8c4;
-  --pn-text-muted: #6f7f9e;
+  /* Brand & Data Signal Accents */
+  --pn-primary: #635bff;
+  --pn-primary-hover: #756eff;
+  --pn-secondary: #7b61ff;
+  --pn-cyan: #27c5ff;
+  --pn-ice: #c9ddff;
 
-  --pn-success: #35d6a0;
-  --pn-warning: #f5b95b;
-  --pn-danger: #f16d83;
+  /* Typography Contrast Hierarchy */
+  --pn-text: #f5f7fc;
+  --pn-text-secondary: #a0aabd;
+  --pn-text-muted: #75829a;
 
-  --pn-radius-sm: 0.5rem;
-  --pn-radius-md: 0.75rem;
-  --pn-radius-lg: 1rem;
-  --pn-radius-xl: 1.25rem;
+  /* Financial Semantics */
+  --pn-success: #22c58b;
+  --pn-warning: #f5b942;
+  --pn-danger: #f06472;
+
+  /* Radii & Elevations */
+  --pn-radius-sm: 0.4375rem;
+  --pn-radius-md: 0.5625rem;
+  --pn-radius-lg: 0.75rem;
+  --pn-radius-xl: 1rem;
+  --pn-shadow-surface: 0 1px 2px rgba(2, 4, 10, 0.5), 0 14px 36px -22px rgba(2, 4, 10, 0.85);
+  --pn-shadow-overlay: 0 24px 64px -16px rgba(2, 4, 12, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --pn-focus-ring: 0 0 0 2px #080b12, 0 0 0 4px rgba(99, 91, 255, 0.55);
+
+  /* Motion Curves & Timings */
+  --pn-duration-fast: 150ms;
+  --pn-duration-base: 220ms;
+  --pn-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --pn-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
 }

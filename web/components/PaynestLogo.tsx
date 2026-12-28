@@ -7,7 +7,7 @@ interface PaynestLogoProps {
 }
 
 export function PaynestLogo({ collapsed = false, size = "md", className }: PaynestLogoProps) {
-  const dim = size === "sm" ? 28 : size === "lg" ? 40 : 34;
+  const dim = size === "sm" ? 28 : size === "lg" ? 38 : 32;
 
   return (
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
@@ -18,49 +18,49 @@ export function PaynestLogo({ collapsed = false, size = "md", className }: Payne
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="shrink-0 drop-shadow-[0_0_12px_rgba(79,140,255,0.35)]"
+        className="shrink-0"
       >
         <defs>
           <linearGradient id="pn-bg-grad" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#16254A" />
-            <stop offset="100%" stopColor="#0C1224" />
+            <stop offset="0%" stopColor="#16213A" />
+            <stop offset="100%" stopColor="#090D18" />
           </linearGradient>
-          <linearGradient id="pn-stroke-grad" x1="8" y1="8" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#43D9F5" />
-            <stop offset="50%" stopColor="#4F8CFF" />
-            <stop offset="100%" stopColor="#815BFF" />
+          <linearGradient id="pn-stroke-grad" x1="10" y1="10" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#27C5FF" />
+            <stop offset="55%" stopColor="#635BFF" />
+            <stop offset="100%" stopColor="#9D97FF" />
           </linearGradient>
         </defs>
-        <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#pn-bg-grad)" stroke="rgba(148,163,184,0.22)" />
-        {/* Stem + connected payment loop forming a geometric P */}
+        <rect
+          x="2"
+          y="2"
+          width="36"
+          height="36"
+          rx="10"
+          fill="url(#pn-bg-grad)"
+          stroke="rgba(255,255,255,0.16)"
+        />
         <path
-          d="M14 30V11H22.5C26.09 11 29 13.686 29 17C29 20.314 26.09 23 22.5 23H14"
+          d="M14 29.5V11H22.2C25.8 11 28.6 13.5 28.6 16.8C28.6 20.1 25.8 22.6 22.2 22.6H14"
           stroke="url(#pn-stroke-grad)"
-          strokeWidth="3.2"
+          strokeWidth="3.1"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        {/* Movement vector arc & network settle node */}
-        <path
-          d="M19.5 17H22.5"
-          stroke="#43D9F5"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-        <circle cx="29" cy="17" r="2.6" fill="#43D9F5" />
-        <circle cx="14" cy="30" r="2.2" fill="#815BFF" />
+        <path d="M19.2 16.8H22.2" stroke="#27C5FF" strokeWidth="2.3" strokeLinecap="round" />
+        <circle cx="28.6" cy="16.8" r="2.3" fill="#27C5FF" />
+        <circle cx="14" cy="29.5" r="2.1" fill="#635BFF" />
       </svg>
       {!collapsed && (
-        <span className="flex items-baseline gap-1.5 tracking-tight">
+        <span className="flex items-baseline gap-1.5 tracking-[-0.025em]">
           <span
             className={cn(
-              "font-semibold text-[#F5F7FF]",
-              size === "sm" ? "text-base" : size === "lg" ? "text-2xl" : "text-lg",
+              "font-semibold text-[var(--pn-text)]",
+              size === "sm" ? "text-base" : size === "lg" ? "text-xl" : "text-[17px]",
             )}
           >
             Paynest
           </span>
-          <span className="h-1.5 w-1.5 rounded-full bg-[#43D9F5]" aria-hidden="true" />
         </span>
       )}
     </span>

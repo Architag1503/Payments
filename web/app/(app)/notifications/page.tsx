@@ -9,6 +9,7 @@ import { PageFade } from "@/components/motion/MotionPrimitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatDateTimeUTC } from "@/lib/utils";
 import { Bell, Check, ShieldAlert, Wallet } from "lucide-react";
 
 export default function NotificationsPage() {
@@ -80,7 +81,7 @@ export default function NotificationsPage() {
                   </div>
                   <p className="mt-1 text-xs text-[#9AA8C4]">{n.body}</p>
                   <p className="mt-1 font-mono text-[10px] text-[#6F7F9E]">
-                    {new Date(n.created_at).toLocaleString()}
+                    {formatDateTimeUTC(n.created_at)}
                   </p>
                 </div>
               </div>

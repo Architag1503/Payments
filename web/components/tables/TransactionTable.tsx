@@ -6,6 +6,7 @@ import { CurrencyAmount } from "@/components/dashboard/CurrencyAmount";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatDateTimeUTC } from "@/lib/utils";
 import type { LedgerEntry } from "@/types/paynest";
 import { Eye } from "lucide-react";
 
@@ -21,7 +22,7 @@ export function TransactionTable({
       accessorKey: "transaction_id",
       header: "Transaction ID",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-[#43D9F5]">
+        <span className="font-mono text-xs text-[var(--pn-cyan)]">
           {row.original.transaction_id.slice(0, 14)}…
         </span>
       ),
@@ -31,8 +32,8 @@ export function TransactionTable({
       header: "Reference",
       cell: ({ row }) => (
         <div>
-          <p className="font-medium text-[#F5F7FF]">{row.original.reference || "Ledger Entry"}</p>
-          <p className="text-xs text-[#6F7F9E] line-clamp-1">{row.original.description}</p>
+          <p className="font-medium text-[var(--pn-text)]">{row.original.reference || "Ledger Entry"}</p>
+          <p className="text-xs text-[var(--pn-text-muted)] line-clamp-1">{row.original.description}</p>
         </div>
       ),
     },
@@ -58,6 +59,7 @@ export function TransactionTable({
           }
           currency={row.original.amount.currency}
           signed
+          className="tabular-money"
         />
       ),
     },
@@ -65,7 +67,7 @@ export function TransactionTable({
       accessorFn: (row) => row.amount.currency,
       id: "currency",
       header: "Currency",
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.amount.currency}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs text-[var(--pn-text-secondary)]">{row.original.amount.currency}</span>,
     },
     {
       accessorKey: "status",
@@ -76,31 +78,28 @@ export function TransactionTable({
       accessorKey: "created_at",
       header: "Date",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-[#9AA8C4]">
-          {new Date(row.original.created_at).toLocaleString("en-US", {
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
+        <span className="font-mono text-xs text-[var(--pn-text-secondary)]">
+          {formatDateTimeUTC(row.original.created_at)}
         </span>
       ),
     },
     {
       id: "action",
-      header: "Action",
+      header: "Inspect",
       enableSorting: false,
       cell: ({ row }) => (
         <Button
           type="button"
           size="sm"
           variant="ghost"
+          aria-label={`Inspect transaction ${row.original.reference || row.original.transaction_id}`}
           onClick={(e) => {
             e.stopPropagation();
             onSelect?.(row.original);
           }}
         >
-          <Eye className="h-3.5 w-3.5" /> Inspect
+          <Eye className="h-3.5 w-3.5" />
+          View
         </Button>
       ),
     },

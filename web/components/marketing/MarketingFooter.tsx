@@ -5,85 +5,76 @@ const FOOTER_GROUPS = [
   {
     title: "Product",
     links: [
-      { label: "Smart Wallets & Ledger", href: "/features#wallet" },
+      { label: "Platform Overview", href: "/product" },
+      { label: "Wallets & Ledger", href: "/features#wallet" },
       { label: "Saga Transfers", href: "/features#transfers" },
-      { label: "Multi-Currency FX", href: "/currencies" },
-      { label: "Payment Links", href: "/payment-links" },
-      { label: "Escrow & Splits", href: "/escrow" },
+      { label: "Multi-Currency FX", href: "/features#fx" },
+      { label: "Payment Links", href: "/dashboard/payment-links" },
     ],
   },
   {
-    title: "Solutions",
+    title: "Operations",
     links: [
-      { label: "Dashboard Command", href: "/dashboard" },
-      { label: "Risk & Velocity", href: "/risk" },
-      { label: "Reconciliation", href: "/reconciliation" },
-      { label: "Financial Reports", href: "/reports" },
-      { label: "Smart Routing", href: "/routing" },
+      { label: "Command Center", href: "/dashboard" },
+      { label: "Transactions", href: "/dashboard/transactions" },
+      { label: "Risk Monitoring", href: "/dashboard/risk" },
+      { label: "Reconciliation", href: "/dashboard/reconciliation" },
+      { label: "Disputes & Evidence", href: "/dashboard/disputes" },
     ],
   },
   {
     title: "Developers",
     links: [
-      { label: "Documentation", href: "/docs" },
-      { label: "Developer Portal", href: "/developers" },
-      { label: "Signed Webhooks", href: "/webhooks" },
-      { label: "API Authentication", href: "/docs#authentication" },
-      { label: "Repository (GitHub)", href: "https://github.com/Architag1503/Payments" },
-    ],
-  },
-  {
-    title: "Resources",
-    links: [
-      { label: "Pricing & Plans", href: "/pricing" },
-      { label: "Security Architecture", href: "/security" },
-      { label: "Onboarding Flow", href: "/onboarding" },
-      { label: "Notification Center", href: "/notifications" },
+      { label: "Developer Platform", href: "/developers" },
+      { label: "API Documentation", href: "/docs" },
+      { label: "Webhook Relays", href: "/dashboard/developers/webhooks" },
+      { label: "Gateway Events", href: "/dashboard/developers/events" },
+      { label: "GitHub Repository", href: "https://github.com/Architag1503/Payments" },
     ],
   },
   {
     title: "Company",
     links: [
       { label: "About Paynest", href: "/about" },
-      { label: "Contact Us", href: "/contact" },
-      { label: "Merchant Operations", href: "/merchants" },
-      { label: "Admin Governance", href: "/admin" },
+      { label: "Security Architecture", href: "/security" },
+      { label: "Pricing & Models", href: "/pricing" },
+      { label: "Contact", href: "/contact" },
     ],
   },
   {
-    title: "Legal & Social",
+    title: "Legal & Access",
     links: [
       { label: "Terms of Service", href: "/terms" },
       { label: "Privacy Policy", href: "/privacy" },
-      { label: "GitHub Repository", href: "https://github.com/Architag1503/Payments" },
-      { label: "Contact Security", href: "/contact" },
+      { label: "Sign in", href: "/login" },
+      { label: "Create Account", href: "/register" },
     ],
   },
 ];
 
 export function MarketingFooter() {
   return (
-    <footer className="border-t border-slate-400/[0.13] bg-[#060914] pt-16 pb-12">
+    <footer className="border-t border-[var(--pn-border)] bg-[var(--pn-bg)] pt-16 pb-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-4 space-y-4">
+          <div className="space-y-4 lg:col-span-4">
             <PaynestLogo />
-            <p className="max-w-sm text-sm leading-relaxed text-[#9AA8C4]">
-              Modern payment infrastructure built around double-entry ledger correctness,
-              idempotent money movement, saga compensation, and real-time operational visibility.
+            <p className="max-w-sm text-xs leading-relaxed text-[var(--pn-text-secondary)] sm:text-sm">
+              Paynest brings payments, transaction visibility, and double-entry financial workflows
+              together in one disciplined platform.
             </p>
-            <p className="font-mono text-xs text-[#6F7F9E]">
-              Gateway Edge • Ed25519 JWT • mTLS • Postgres 18 • S3 Assets
+            <p className="font-mono text-[11px] text-[var(--pn-text-muted)]">
+              Go Microservices • Ed25519 JWT • mTLS • Postgres • S3
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-8">
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-8 lg:grid-cols-5">
             {FOOTER_GROUPS.map((group) => (
               <div key={group.title}>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F5F7FF]">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pn-text)]">
                   {group.title}
                 </h3>
-                <ul className="mt-3 space-y-2.5">
+                <ul className="mt-3.5 space-y-2.5">
                   {group.links.map((item) => {
                     const external = item.href.startsWith("http");
                     return (
@@ -93,14 +84,14 @@ export function MarketingFooter() {
                             href={item.href}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs text-[#9AA8C4] transition-colors hover:text-[#43D9F5]"
+                            className="text-xs text-[var(--pn-text-secondary)] transition-colors hover:text-[var(--pn-text)]"
                           >
                             {item.label}
                           </a>
                         ) : (
                           <Link
                             href={item.href}
-                            className="text-xs text-[#9AA8C4] transition-colors hover:text-[#43D9F5]"
+                            className="text-xs text-[var(--pn-text-secondary)] transition-colors hover:text-[var(--pn-text)]"
                           >
                             {item.label}
                           </Link>
@@ -114,9 +105,9 @@ export function MarketingFooter() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-400/[0.1] pt-6 text-xs text-[#6F7F9E] sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} Paynest Payment Infrastructure. Built on the Payments Go Microservices Platform.</p>
-          <p className="font-mono">Deterministic Demo &amp; Live Gateway Modes</p>
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-[var(--pn-border-subtle)] pt-7 text-xs text-[var(--pn-text-muted)] sm:flex-row sm:items-center">
+          <p>© {new Date().getFullYear()} Paynest Financial Infrastructure. Built cleanly on open microservices architecture.</p>
+          <p className="font-mono text-[11px]">Precision ledger • Verified API contracts</p>
         </div>
       </div>
     </footer>

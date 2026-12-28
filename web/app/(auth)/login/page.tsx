@@ -56,32 +56,33 @@ export default function LoginPage() {
 
   return (
     <AuthSplitFrame
-      title="Welcome back to Paynest"
-      subtitle="Authenticate with your Paynest operator credentials to open the financial command center."
+      title="Your financial workspace, all in one place."
+      subtitle="Sign in to manage your payments, track transactions, and stay connected to your financial operations."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         {serverError && (
-          <div role="alert" className="rounded-xl border border-[#F16D83]/35 bg-[#F16D83]/10 p-3 text-xs text-[#F698A7]">
+          <div role="alert" className="rounded-lg border border-[rgba(240,100,114,0.35)] bg-[rgba(240,100,114,0.1)] p-3 text-xs text-[#F796A0]">
             {serverError}
           </div>
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor="email">Work Email</Label>
+          <Label htmlFor="email" requiredMark>Work Email</Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
             placeholder="alice@paynest.demo"
+            aria-invalid={!!errors.email}
             {...register("email")}
           />
-          {errors.email && <p className="text-xs text-[#F16D83]">{errors.email.message}</p>}
+          {errors.email && <p className="text-xs text-[var(--pn-danger)]">{errors.email.message}</p>}
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-xs text-[#4F8CFF] hover:underline">
+            <Label htmlFor="password" requiredMark>Password</Label>
+            <Link href="/forgot-password" className="text-xs text-[var(--pn-cyan)] hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -91,6 +92,7 @@ export default function LoginPage() {
               type={showPass ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Minimum 8 characters"
+              aria-invalid={!!errors.password}
               className="pr-10"
               {...register("password")}
             />
@@ -98,12 +100,12 @@ export default function LoginPage() {
               type="button"
               onClick={() => setShowPass((v) => !v)}
               aria-label={showPass ? "Hide password" : "Show password"}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#9AA8C4] hover:text-white cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--pn-text-secondary)] hover:text-white cursor-pointer"
             >
               {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {errors.password && <p className="text-xs text-[#F16D83]">{errors.password.message}</p>}
+          {errors.password && <p className="text-xs text-[var(--pn-danger)]">{errors.password.message}</p>}
         </div>
 
         <Button type="submit" className="w-full" disabled={isSubmitting}>
@@ -117,9 +119,9 @@ export default function LoginPage() {
           </Button>
         )}
 
-        <p className="pt-2 text-center text-xs text-[#9AA8C4]">
+        <p className="pt-2 text-center text-xs text-[var(--pn-text-secondary)]">
           New to Paynest?{" "}
-          <Link href="/signup" className="font-medium text-[#43D9F5] hover:underline">
+          <Link href="/register" className="font-medium text-[var(--pn-cyan)] hover:underline">
             Create an account
           </Link>
         </p>

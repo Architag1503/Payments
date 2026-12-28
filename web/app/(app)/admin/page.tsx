@@ -40,7 +40,7 @@ export default function AdminPage() {
               <Link href="/dashboard">Return to Dashboard</Link>
             </Button>
             <Button asChild>
-              <Link href="/settings">Switch Demo Role</Link>
+              <Link href="/dashboard/settings">Switch Demo Role</Link>
             </Button>
           </div>
         </div>
@@ -99,10 +99,10 @@ export default function AdminPage() {
               { svc: "notification :8084", db: "notification (notification_app)", status: "active" },
               { svc: "webhook :8085", db: "webhook (webhook_app)", status: "active" },
             ].map((row) => (
-              <div key={row.svc} className="flex items-center justify-between rounded-xl border border-slate-400/10 bg-[#0C1224] px-3 py-2">
+              <div key={row.svc} className="flex items-center justify-between rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] px-3 py-2">
                 <div>
-                  <p className="font-mono font-semibold text-[#F5F7FF]">{row.svc}</p>
-                  <p className="text-[11px] text-[#9AA8C4]">{row.db}</p>
+                  <p className="font-mono font-semibold text-[var(--pn-text)]">{row.svc}</p>
+                  <p className="text-[11px] text-[var(--pn-text-secondary)]">{row.db}</p>
                 </div>
                 <StatusBadge status={row.status} />
               </div>

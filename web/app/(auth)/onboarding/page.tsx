@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { CurrencySelector } from "@/components/forms/FinancialInputs";
 import { BACKEND_CURRENCIES } from "@/lib/formatters/money";
 import { walletRepository } from "@/lib/repositories";
-import { CheckCircle2, ArrowRight } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function OnboardingPage() {
@@ -31,33 +31,43 @@ export default function OnboardingPage() {
     }
   };
 
+  const progressPct = Math.round((step / 3) * 100);
+
   return (
     <AuthSplitFrame
       title="Workspace Onboarding"
       subtitle="Verify your environment mode, open your primary treasury wallet, and launch Paynest."
     >
       <div className="space-y-5">
-        <div className="flex items-center justify-between text-xs text-[#9AA8C4]">
-          <span>Step {step} of 3</span>
-          <Badge variant="cyan" className="font-mono">GUIDED SETUP</Badge>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs text-[var(--pn-text-secondary)]">
+            <span className="font-mono">Step {step} of 3</span>
+            <Badge variant="cyan" className="font-mono">GUIDED SETUP</Badge>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+            <div
+              className="h-full bg-[var(--pn-primary)] transition-all duration-200"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
         </div>
 
         {step === 1 && (
           <div className="space-y-4">
-            <h2 className="text-base font-semibold text-[#F5F7FF]">1. Review Environment Mode</h2>
-            <p className="text-xs leading-relaxed text-[#9AA8C4]">
-              Your Paynest workspace reads <code className="font-mono text-[#43D9F5]">NEXT_PUBLIC_DATA_MODE</code> cleanly via BFF routes without exposing backend database or storage credentials.
+            <h2 className="text-base font-semibold text-[var(--pn-text)]">1. Review Environment Mode</h2>
+            <p className="text-xs leading-relaxed text-[var(--pn-text-secondary)]">
+              Your Paynest workspace reads <code className="font-mono text-[var(--pn-cyan)]">NEXT_PUBLIC_DATA_MODE</code> cleanly via BFF routes without exposing backend database or storage credentials.
             </p>
             <Button type="button" className="w-full" onClick={() => setStep(2)}>
-              Continue to Wallet Creation <ArrowRight className="h-4 w-4" />
+              Continue to Wallet Setup <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
         )}
 
         {step === 2 && (
           <div className="space-y-4">
-            <h2 className="text-base font-semibold text-[#F5F7FF]">2. Open Primary Wallet</h2>
-            <p className="text-xs text-[#9AA8C4]">
+            <h2 className="text-base font-semibold text-[var(--pn-text)]">2. Open Primary Wallet</h2>
+            <p className="text-xs text-[var(--pn-text-secondary)]">
               Select a backend-supported currency (USD, EUR, GBP, JPY, or KWD) for your ledger wallet.
             </p>
             <CurrencySelector
@@ -73,10 +83,10 @@ export default function OnboardingPage() {
 
         {step === 3 && (
           <div className="space-y-4 text-center">
-            <CheckCircle2 className="mx-auto h-10 w-10 text-[#35D6A0]" />
-            <h2 className="text-lg font-semibold text-[#F5F7FF]">Workspace Ready</h2>
+            <CheckCircle2 className="mx-auto h-10 w-10 text-[var(--pn-success)]" />
+            <h2 className="text-lg font-semibold text-[var(--pn-text)]">Workspace Ready</h2>
             {createdWalletId && (
-              <p className="rounded-lg bg-[#0C1224] px-3 py-1.5 font-mono text-xs text-[#43D9F5]">
+              <p className="rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] px-3 py-1.5 font-mono text-xs text-[var(--pn-cyan)]">
                 Wallet ID: {createdWalletId}
               </p>
             )}

@@ -77,6 +77,7 @@ export interface WebhookRepository {
 
 export interface RiskRepository {
   listRiskQueue(): Promise<RiskItem[]>;
+  submitDemoVerdict(id: string, action: "approve" | "reject", note?: string): Promise<RiskItem[]>;
 }
 
 export interface NotificationRepository {
@@ -317,6 +318,18 @@ export const webhookRepository: WebhookRepository = {
 export const riskRepository: RiskRepository = {
   async listRiskQueue() {
     // Public gateway does not expose /internal/transfers/{id}/approve|reject (mTLS reviewer only).
+    return mockStore.riskItems.map((r) => ({ ...r }));
+  },
+  async submitDemoVerdict(id, action, note) {
+    mockStore.riskItems = mockStore.riskItems.map((r) =>
+      r.id === id
+        ? {
+            ...r,
+            status: action === "approve" ? "approved" : "rejected",
+            note: note || `Demo ${action} recorded in UI state`,
+          }
+        : r,
+    );
     return mockStore.riskItems.map((r) => ({ ...r }));
   },
 };

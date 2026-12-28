@@ -14,12 +14,9 @@ export function AuthSplitFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="grid min-h-screen bg-[#070B18] lg:grid-cols-12">
-      {/* Left geometric ambient brand surface */}
-      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-slate-400/[0.13] bg-gradient-to-br from-[#0C1530] via-[#091024] to-[#070B18] p-10 lg:col-span-5 lg:flex">
-        <div className="pointer-events-none absolute -left-24 top-16 h-72 w-72 rounded-full bg-[#4F8CFF]/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 right-8 h-64 w-64 rounded-full bg-[#815BFF]/20 blur-3xl" />
-
+    <div className="grid min-h-screen bg-[var(--pn-bg)] lg:grid-cols-12">
+      {/* Left obsidian visual panel */}
+      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] paynest-arch-grid p-10 lg:col-span-5 lg:flex">
         <div className="relative flex items-center justify-between">
           <Link href="/">
             <PaynestLogo />
@@ -28,44 +25,42 @@ export function AuthSplitFrame({
         </div>
 
         <div className="relative my-auto space-y-6 py-8">
-          <div className="rounded-3xl border border-slate-400/15 bg-[#111A30]/80 p-6 shadow-2xl backdrop-blur-md">
-            <svg viewBox="0 0 320 120" className="mb-4 h-24 w-full" aria-hidden="true">
-              <defs>
-                <linearGradient id="auth-wave" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#43D9F5" />
-                  <stop offset="50%" stopColor="#4F8CFF" />
-                  <stop offset="100%" stopColor="#815BFF" />
-                </linearGradient>
-              </defs>
+          <div className="paynest-glass rounded-2xl p-6">
+            <svg viewBox="0 0 320 110" className="mb-4 h-24 w-full" aria-hidden="true">
               <path
-                d="M10 85 C 70 25, 130 95, 190 45 C 235 10, 275 55, 310 25"
+                d="M12 82 C 74 26, 134 92, 192 46 C 238 14, 276 54, 308 24"
                 fill="none"
-                stroke="url(#auth-wave)"
-                strokeWidth="2.5"
+                stroke="#27C5FF"
+                strokeWidth="2.2"
               />
-              <circle cx="190" cy="45" r="5" fill="#43D9F5" />
-              <circle cx="310" cy="25" r="5" fill="#35D6A0" />
+              <path
+                d="M12 82 L 308 82"
+                stroke="rgba(255,255,255,0.08)"
+                strokeWidth="1"
+              />
+              <circle cx="192" cy="46" r="4.5" fill="#635BFF" />
+              <circle cx="308" cy="24" r="4.5" fill="#22C58B" />
             </svg>
-            <p className="text-sm font-semibold text-[#F5F7FF]">Zero-Trust Session Pipeline</p>
-            <p className="mt-1 text-xs leading-relaxed text-[#9AA8C4]">
-              Backed by Go Auth (`Ed25519` JWTs, Argon2id credentials, and HttpOnly BFF refresh cookies).
+            <p className="text-sm font-semibold text-[var(--pn-text)]">Zero-Trust BFF Session Pipeline</p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--pn-text-secondary)]">
+              Backed by Go Auth (`Ed25519` JWTs, Argon2id hashing, and server-managed HttpOnly refresh cookies).
             </p>
           </div>
 
-          <div className="space-y-3 text-xs text-[#C2CCE0]">
+          <div className="space-y-3 text-xs text-[var(--pn-text-secondary)]">
             <p className="flex items-center gap-2.5">
-              <Lock className="h-4 w-4 text-[#43D9F5]" /> Refresh tokens never stored in browser localStorage
+              <Lock className="h-4 w-4 shrink-0 text-[var(--pn-cyan)]" /> Refresh tokens never exposed to browser localStorage
             </p>
             <p className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-[#35D6A0]" /> Token reuse detection revokes compromised families
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--pn-success)]" /> Family revocation triggered automatically on token reuse
             </p>
             <p className="flex items-center gap-2.5">
-              <Zap className="h-4 w-4 text-[#815BFF]" /> Toggle mock demo or live Go Gateway cleanly
+              <Zap className="h-4 w-4 shrink-0 text-[var(--pn-primary)]" /> Instant switching between Demo &amp; Live Gateway modes
             </p>
           </div>
         </div>
 
-        <p className="relative font-mono text-[11px] text-[#6F7F9E]">
+        <p className="relative font-mono text-[11px] text-[var(--pn-text-muted)]">
           Paynest Financial Infrastructure • Gateway :8080
         </p>
       </div>
@@ -81,13 +76,13 @@ export function AuthSplitFrame({
           </div>
 
           <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-[#F5F7FF] sm:text-3xl">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[var(--pn-text)] sm:text-3xl">
               {title}
             </h1>
-            <p className="text-sm text-[#9AA8C4]">{subtitle}</p>
+            <p className="text-sm leading-relaxed text-[var(--pn-text-secondary)]">{subtitle}</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-400/[0.15] bg-[#111A30]/90 p-6 shadow-2xl sm:p-7">
+          <div className="rounded-xl border border-[var(--pn-border)] bg-[var(--pn-surface)] p-6 shadow-[var(--pn-shadow-surface)] sm:p-7">
             {children}
           </div>
         </div>

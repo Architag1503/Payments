@@ -8,3 +8,5 @@ export * from "./seed/webhooks";
 export * from "./seed/notifications";
 export * from "./seed/dashboard";
 export * from "./seed/merchants";
+export * from "./seed/customers";
+export * from "./seed/invoices";

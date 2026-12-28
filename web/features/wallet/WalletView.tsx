@@ -133,9 +133,9 @@ export function WalletView() {
   return (
     <PageFade>
       <PageHeader
-        title="Wallets & Double-Entry Ledger"
+        title="Your money, organized."
         description="Manage currency wallets, idempotent settlement deposits, balanced ledger entries, and private payment documents."
-        breadcrumbs={[{ label: "Paynest", href: "/dashboard" }, { label: "Wallet" }]}
+        breadcrumbs={[{ label: "Paynest", href: "/dashboard" }, { label: "Wallets" }]}
         actions={
           <>
             <Button type="button" variant="secondary" size="sm" onClick={() => setNewWalletOpen(true)}>
@@ -178,7 +178,7 @@ export function WalletView() {
                   <ArrowDownLeft className="h-3.5 w-3.5" /> Deposit
                 </Button>
                 <Button asChild size="sm" variant="ghost">
-                  <Link href={`/transfers?from=${w.id}`}>
+                  <Link href={`/dashboard/transfers?from=${w.id}`}>
                     <ArrowLeftRight className="h-3.5 w-3.5" /> Transfer
                   </Link>
                 </Button>
@@ -190,10 +190,10 @@ export function WalletView() {
 
       {/* Private Payment Assets Vault */}
       <Card className="mt-8">
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader className="flex flex-col gap-3 border-b border-[var(--pn-border-subtle)] sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Lock className="h-4 w-4 text-[#43D9F5]" /> Private Payment Assets (`payment-assets`)
+              <Lock className="h-4 w-4 text-[var(--pn-cyan)]" /> Private Payment Assets (`payment-assets`)
             </CardTitle>
             <CardDescription>
               Backed by private Neon Object Storage (`/v1/assets`) with MIME/size validation &amp; presigned URLs.
@@ -216,26 +216,26 @@ export function WalletView() {
               value={assetResourceId}
               onChange={(e) => setAssetResourceId(e.target.value)}
               placeholder="Resource ID"
-              className="h-8 w-36 text-xs font-mono"
+              className="h-8 w-36 font-mono text-xs"
             />
-            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#4F8CFF]/20 px-3 text-xs font-medium text-[#9EC0FF] border border-[#4F8CFF]/35 hover:bg-[#4F8CFF]/30">
-              <FileUp className="h-3.5 w-3.5" />
+            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--pn-border-strong)] bg-[var(--pn-surface-elevated)] px-3 text-xs font-medium text-[var(--pn-text)] hover:border-white/30">
+              <FileUp className="h-3.5 w-3.5 text-[var(--pn-cyan)]" />
               <span>{uploading ? "Uploading…" : "Upload Document"}</span>
               <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploading} />
             </label>
           </div>
         </CardHeader>
-        <CardContent className="divide-y divide-slate-400/10">
+        <CardContent className="divide-y divide-[var(--pn-border-subtle)]">
           {assets.map((a) => (
             <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
               <div>
-                <p className="font-medium text-[#F5F7FF]">{a.filename}</p>
-                <p className="font-mono text-[11px] text-[#6F7F9E]">{a.object_key}</p>
+                <p className="font-medium text-[var(--pn-text)]">{a.filename}</p>
+                <p className="font-mono text-[11px] text-[var(--pn-text-muted)]">{a.object_key}</p>
               </div>
               <div className="flex items-center gap-3">
                 <Badge variant="outline" className="font-mono">{a.category}</Badge>
                 <StatusBadge status={a.status} />
-                <span className="font-mono text-[#9AA8C4]">{(a.size_bytes / 1024).toFixed(1)} KB</span>
+                <span className="font-mono text-[var(--pn-text-secondary)]">{(a.size_bytes / 1024).toFixed(1)} KB</span>
                 <Button
                   type="button"
                   size="icon"
@@ -247,7 +247,7 @@ export function WalletView() {
                     toast.success("Asset removed");
                   }}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-[#F16D83]" />
+                  <Trash2 className="h-3.5 w-3.5 text-[var(--pn-danger)]" />
                 </Button>
               </div>
             </div>
@@ -257,7 +257,7 @@ export function WalletView() {
 
       {/* Wallet Activity */}
       <div className="mt-8 space-y-3">
-        <h2 className="text-lg font-semibold text-[#F5F7FF]">Ledger Activity</h2>
+        <h2 className="text-base font-semibold text-[var(--pn-text)]">Ledger Activity</h2>
         <TransactionTable entries={txs} onSelect={setSelectedTx} />
       </div>
 

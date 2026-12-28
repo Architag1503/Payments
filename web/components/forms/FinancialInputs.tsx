@@ -37,7 +37,7 @@ export function CurrencySelector({
           return (
             <SelectItem key={code} value={code}>
               <span className="font-mono font-semibold">{code}</span>
-              {meta ? <span className="ml-2 text-xs text-[#9AA8C4]">— {meta.name}</span> : null}
+              {meta ? <span className="ml-2 text-xs text-[var(--pn-text-secondary)]">— {meta.name}</span> : null}
             </SelectItem>
           );
         })}
@@ -66,7 +66,7 @@ export function AmountInput({
   const sym = CURRENCY_META[currency]?.symbol ?? `${currency} `;
   return (
     <div className="relative flex items-center">
-      <span className="pointer-events-none absolute left-3 font-mono text-xs text-[#9AA8C4]">
+      <span className="pointer-events-none absolute left-3 font-mono text-xs text-[var(--pn-text-secondary)]">
         {sym.trim()}
       </span>
       <Input
@@ -77,9 +77,9 @@ export function AmountInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-invalid={ariaInvalid}
-        className="pl-10 pr-14 font-mono tabular-nums"
+        className="tabular-money pl-10 pr-14 font-mono"
       />
-      <span className="pointer-events-none absolute right-3 font-mono text-[11px] text-[#6F7F9E]">
+      <span className="pointer-events-none absolute right-3 font-mono text-[11px] text-[var(--pn-text-muted)]">
         {currency}
       </span>
     </div>
@@ -99,7 +99,7 @@ export function SearchInput({
 }) {
   return (
     <div className={cn("relative", className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6F7F9E]" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pn-text-muted)]" />
       <Input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -131,7 +131,7 @@ export function DateRangePicker({
   const setRange = onChange ?? setStoreRange;
 
   return (
-    <div className="inline-flex items-center rounded-xl border border-slate-400/15 bg-[#0C1224] p-1">
+    <div className="inline-flex items-center rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] p-0.5">
       {PRESETS.map((p) => (
         <Button
           key={p.value}
@@ -152,7 +152,7 @@ export function FilterBar({ children, className }: { children: ReactNode; classN
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-3 rounded-2xl border border-slate-400/[0.13] bg-[#0C1224]/90 p-3",
+        "flex flex-wrap items-center gap-3 rounded-xl border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] p-3",
         className,
       )}
     >

@@ -4,6 +4,7 @@ import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import * as DropdownPrimitive from "@radix-ui/react-dropdown-menu";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils";
 
 const Tabs = TabsPrimitive.Root;
@@ -14,7 +15,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-10 items-center justify-center rounded-xl border border-slate-400/15 bg-[#0C1224] p-1 text-[#9AA8C4]",
+      "inline-flex h-9 items-center justify-center rounded-lg border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] p-1 text-[var(--pn-text-secondary)]",
       className,
     )}
     {...props}
@@ -29,7 +30,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all data-[state=active]:bg-[#17223B] data-[state=active]:text-[#F5F7FF] data-[state=active]:shadow-sm cursor-pointer",
+      "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all duration-150 data-[state=active]:bg-[var(--pn-surface-elevated)] data-[state=active]:text-[var(--pn-text)] data-[state=active]:shadow-sm cursor-pointer",
       className,
     )}
     {...props}
@@ -57,7 +58,7 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 w-80 rounded-2xl border border-slate-400/20 bg-[#17223B] p-4 text-[#F5F7FF] shadow-2xl outline-none",
+        "z-50 w-80 rounded-xl border border-[var(--pn-border-strong)] bg-[var(--pn-surface-elevated)] p-4 text-[var(--pn-text)] shadow-[var(--pn-shadow-overlay)] outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 duration-150",
         className,
       )}
       {...props}
@@ -77,7 +78,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 min-w-[12rem] overflow-hidden rounded-xl border border-slate-400/20 bg-[#17223B] p-1 text-[#F5F7FF] shadow-2xl",
+        "z-50 min-w-[12rem] overflow-hidden rounded-xl border border-[var(--pn-border-strong)] bg-[var(--pn-surface-elevated)] p-1 text-[var(--pn-text)] shadow-[var(--pn-shadow-overlay)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 duration-150",
         className,
       )}
       {...props}
@@ -93,7 +94,7 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownPrimitive.Item
     ref={ref}
     className={cn(
-      "flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[#E2E8F8] outline-none hover:bg-[#4F8CFF]/15 hover:text-white focus:bg-[#4F8CFF]/15",
+      "flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--pn-text-secondary)] outline-none transition-colors hover:bg-white/[0.06] hover:text-[var(--pn-text)] focus:bg-white/[0.06] focus:text-[var(--pn-text)]",
       className,
     )}
     {...props}
@@ -102,8 +103,29 @@ const DropdownMenuItem = React.forwardRef<
 DropdownMenuItem.displayName = DropdownPrimitive.Item.displayName;
 
 const DropdownMenuSeparator = ({ className }: { className?: string }) => (
-  <DropdownPrimitive.Separator className={cn("my-1 h-px bg-slate-400/15", className)} />
+  <DropdownPrimitive.Separator className={cn("my-1 h-px bg-[var(--pn-border)]", className)} />
 );
+
+const TooltipProvider = TooltipPrimitive.Provider;
+const Tooltip = TooltipPrimitive.Root;
+const TooltipTrigger = TooltipPrimitive.Trigger;
+const TooltipContent = React.forwardRef<
+  React.ElementRef<typeof TooltipPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>
+>(({ className, sideOffset = 6, ...props }, ref) => (
+  <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Content
+      ref={ref}
+      sideOffset={sideOffset}
+      className={cn(
+        "z-50 overflow-hidden rounded-md border border-[var(--pn-border-strong)] bg-[var(--pn-surface-elevated)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--pn-text)] shadow-lg",
+        className,
+      )}
+      {...props}
+    />
+  </TooltipPrimitive.Portal>
+));
+TooltipContent.displayName = TooltipPrimitive.Content.displayName;
 
 export {
   Tabs,
@@ -118,4 +140,8 @@ export {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  TooltipProvider,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
 };

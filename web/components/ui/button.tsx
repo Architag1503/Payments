@@ -4,23 +4,26 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F8CFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B18] disabled:pointer-events-none disabled:opacity-50 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pn-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--pn-bg)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-gradient-to-r from-[#4F8CFF] to-[#6D5BFF] text-white shadow-[0_6px_24px_-6px_rgba(79,140,255,0.65)] hover:brightness-110 active:scale-[0.99]",
+          "bg-[var(--pn-primary)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-8px_rgba(99,91,255,0.65)] hover:bg-[var(--pn-primary-hover)] active:scale-[0.99]",
+        white:
+          "bg-[#F5F7FC] text-[#080B12] font-semibold shadow-[0_6px_18px_-6px_rgba(255,255,255,0.25)] hover:bg-white active:scale-[0.99]",
         secondary:
-          "bg-[#17223B] text-[#F5F7FF] border border-slate-400/20 hover:bg-[#1E2C4D] hover:border-slate-300/30",
+          "bg-[var(--pn-surface-elevated)] text-[var(--pn-text)] border border-[var(--pn-border-strong)] hover:bg-[#1E2A40] hover:border-white/25",
         outline:
-          "border border-slate-400/20 bg-transparent text-[#F5F7FF] hover:bg-[#111A30] hover:border-[#4F8CFF]/50",
-        ghost: "text-[#9AA8C4] hover:text-[#F5F7FF] hover:bg-white/[0.06]",
+          "border border-[var(--pn-border-strong)] bg-transparent text-[var(--pn-text)] hover:bg-[var(--pn-surface)] hover:border-white/30",
+        ghost:
+          "text-[var(--pn-text-secondary)] hover:text-[var(--pn-text)] hover:bg-white/[0.06]",
         destructive:
-          "bg-[#F16D83]/15 text-[#F16D83] border border-[#F16D83]/30 hover:bg-[#F16D83]/25",
-        cyan: "bg-[#43D9F5]/15 text-[#43D9F5] border border-[#43D9F5]/30 hover:bg-[#43D9F5]/25",
+          "bg-[rgba(240,100,114,0.14)] text-[#F6929D] border border-[rgba(240,100,114,0.34)] hover:bg-[rgba(240,100,114,0.22)]",
+        cyan: "bg-[rgba(39,197,255,0.14)] text-[#6ED8FF] border border-[rgba(39,197,255,0.32)] hover:bg-[rgba(39,197,255,0.22)]",
       },
       size: {
-        default: "h-10 px-4 py-2",
+        default: "h-9 px-4 py-2",
         sm: "h-8 rounded-md px-3 text-xs",
         lg: "h-11 rounded-xl px-6 text-sm font-semibold",
         icon: "h-9 w-9",

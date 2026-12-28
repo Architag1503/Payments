@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { mockStore } from "@/mocks/handlers/mockStore";
 import { riskRepository } from "@/lib/repositories";
 import { publicConfig } from "@/lib/config/env";
 import { PageHeader } from "@/components/dashboard/PageHeader";
@@ -39,11 +38,7 @@ export function RiskView() {
       toast.error("Manual review endpoints require internal mTLS ops certificates on :9083.");
       return;
     }
-    const target = mockStore.riskItems.find((r) => r.id === selected.id);
-    if (target) {
-      target.status = verdictAction === "approve" ? "approved" : "rejected";
-      target.note = note || `Demo ${verdictAction} recorded in UI state`;
-    }
+    await riskRepository.submitDemoVerdict(selected.id, verdictAction, note);
     setVerdictAction(null);
     setSelected(null);
     setNote("");

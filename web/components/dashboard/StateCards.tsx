@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AlertTriangle, CheckCircle2, Clock, Inbox, Sparkles, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Inbox, Info, XCircle } from "lucide-react";
 
 export function EmptyState({
   title,
@@ -26,13 +26,13 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <Card className="border-dashed border-slate-400/20 bg-[#0C1224]/70">
+    <Card className="border-dashed border-[var(--pn-border-strong)] bg-[var(--pn-bg-secondary)]/60">
       <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#4F8CFF]/25 bg-[#4F8CFF]/10 text-[#4F8CFF]">
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--pn-border-strong)] bg-[var(--pn-surface)] text-[var(--pn-cyan)]">
           {icon ?? <Inbox className="h-5 w-5" />}
         </div>
-        <h4 className="text-base font-semibold text-[#F5F7FF]">{title}</h4>
-        <p className="mt-1 max-w-md text-xs text-[#9AA8C4]">{description}</p>
+        <h4 className="text-sm font-semibold text-[var(--pn-text)]">{title}</h4>
+        <p className="mt-1 max-w-md text-xs leading-relaxed text-[var(--pn-text-secondary)]">{description}</p>
         {action ? <div className="mt-4">{action}</div> : null}
       </CardContent>
     </Card>
@@ -49,13 +49,13 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <Card className="border-[#F16D83]/30 bg-[#F16D83]/5">
+    <Card className="border-[rgba(240,100,114,0.34)] bg-[rgba(240,100,114,0.06)]">
       <CardContent className="flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#F16D83]" />
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--pn-danger)]" />
           <div>
-            <p className="text-sm font-semibold text-[#F5F7FF]">{title}</p>
-            <p className="text-xs text-[#9AA8C4]">{message}</p>
+            <p className="text-sm font-semibold text-[var(--pn-text)]">{title}</p>
+            <p className="text-xs text-[var(--pn-text-secondary)]">{message}</p>
           </div>
         </div>
         {onRetry ? (
@@ -70,13 +70,13 @@ export function ErrorState({
 
 export function LoadingSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-28 w-full" />
         ))}
       </div>
-      <div className="space-y-2 pt-2">
+      <div className="space-y-2 pt-1">
         {Array.from({ length: rows }).map((_, i) => (
           <Skeleton key={i} className="h-12 w-full" />
         ))}
@@ -95,19 +95,19 @@ export function FeatureComingSoon({
   notes: string;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-[#815BFF]/30 bg-gradient-to-r from-[#815BFF]/10 via-[#111A30] to-[#4F8CFF]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mb-6 flex flex-col gap-2.5 rounded-xl border border-[var(--pn-border)] bg-[var(--pn-bg-secondary)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#815BFF]/20 text-[#C3B1FF]">
-          <Sparkles className="h-4 w-4" />
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--pn-border-strong)] bg-[var(--pn-surface)] text-[var(--pn-cyan)]">
+          <Info className="h-3.5 w-3.5" />
         </div>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#F5F7FF]">{moduleName}</span>
-            <Badge variant="secondary" className="font-mono text-[10px] uppercase">
+            <span className="text-xs font-semibold text-[var(--pn-text)]">{moduleName}</span>
+            <Badge variant="outline" className="font-mono text-[10px] uppercase">
               {backendStatus}
             </Badge>
           </div>
-          <p className="mt-1 text-xs text-[#9AA8C4]">{notes}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-[var(--pn-text-secondary)]">{notes}</p>
         </div>
       </div>
     </div>
@@ -164,22 +164,22 @@ export function ActivityTimeline({
         <li key={`${step.name}-${i}`} className="relative flex gap-3 pl-1">
           <div className="flex flex-col items-center">
             {step.status === "done" ? (
-              <CheckCircle2 className="h-5 w-5 text-[#35D6A0]" />
+              <CheckCircle2 className="h-4.5 w-4.5 text-[var(--pn-success)]" />
             ) : step.status === "failed" ? (
-              <XCircle className="h-5 w-5 text-[#F16D83]" />
+              <XCircle className="h-4.5 w-4.5 text-[var(--pn-danger)]" />
             ) : (
-              <Clock className={step.status === "active" ? "h-5 w-5 text-[#43D9F5] animate-pulse" : "h-5 w-5 text-[#6F7F9E]"} />
+              <Clock className={step.status === "active" ? "h-4.5 w-4.5 text-[var(--pn-cyan)] animate-pulse" : "h-4.5 w-4.5 text-[var(--pn-text-muted)]"} />
             )}
-            {i < steps.length - 1 && <div className="mt-1 h-full w-px bg-slate-400/20" />}
+            {i < steps.length - 1 && <div className="mt-1 h-full w-px bg-[var(--pn-border)]" />}
           </div>
           <div className="pb-2">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-medium capitalize text-[#F5F7FF]">
+              <span className="text-xs font-medium capitalize text-[var(--pn-text)] sm:text-sm">
                 {step.name.replace(/_/g, " ")}
               </span>
-              <span className="font-mono text-[11px] text-[#6F7F9E]">{step.timestamp}</span>
+              <span className="font-mono text-[11px] text-[var(--pn-text-muted)]">{step.timestamp}</span>
             </div>
-            <p className="mt-0.5 text-xs text-[#9AA8C4]">{step.detail}</p>
+            <p className="mt-0.5 text-xs text-[var(--pn-text-secondary)]">{step.detail}</p>
           </div>
         </li>
       ))}
@@ -203,32 +203,32 @@ export function PaymentResult({
   actions?: ReactNode;
 }) {
   return (
-    <Card className="border-slate-400/20 bg-[#0C1224]">
+    <Card className="border-[var(--pn-border-strong)] bg-[var(--pn-bg-secondary)]">
       <CardContent className="flex flex-col items-center px-6 py-8 text-center">
         <div className="mb-4">
           {status === "success" ? (
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#35D6A0]/15 text-[#35D6A0]">
-              <CheckCircle2 className="h-8 w-8" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[rgba(34,197,139,0.3)] bg-[rgba(34,197,139,0.12)] text-[var(--pn-success)]">
+              <CheckCircle2 className="h-6 w-6" />
             </div>
           ) : status === "failed" ? (
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F16D83]/15 text-[#F16D83]">
-              <XCircle className="h-8 w-8" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[rgba(240,100,114,0.3)] bg-[rgba(240,100,114,0.12)] text-[var(--pn-danger)]">
+              <XCircle className="h-6 w-6" />
             </div>
           ) : (
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5B95B]/15 text-[#F5B95B]">
-              <Clock className="h-8 w-8" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[rgba(245,185,66,0.3)] bg-[rgba(245,185,66,0.12)] text-[var(--pn-warning)]">
+              <Clock className="h-6 w-6" />
             </div>
           )}
         </div>
-        <h3 className="text-xl font-semibold text-[#F5F7FF]">{title}</h3>
-        <p className="mt-1 max-w-md text-sm text-[#9AA8C4]">{subtitle}</p>
+        <h3 className="text-lg font-semibold tracking-tight text-[var(--pn-text)]">{title}</h3>
+        <p className="mt-1 max-w-md text-xs leading-relaxed text-[var(--pn-text-secondary)] sm:text-sm">{subtitle}</p>
         {reference ? (
-          <p className="mt-3 rounded-lg border border-slate-400/15 bg-[#111A30] px-3 py-1.5 font-mono text-xs text-[#43D9F5]">
+          <p className="mt-3 rounded-lg border border-[var(--pn-border)] bg-[var(--pn-surface)] px-3 py-1.5 font-mono text-xs text-[var(--pn-cyan)]">
             {reference}
           </p>
         ) : null}
         {demoNotice ? (
-          <p className="mt-3 rounded-lg border border-[#F5B95B]/30 bg-[#F5B95B]/10 px-3 py-1.5 text-xs font-medium text-[#F8CD84]">
+          <p className="mt-3 rounded-lg border border-[rgba(245,185,66,0.3)] bg-[rgba(245,185,66,0.1)] px-3 py-1.5 text-xs font-medium text-[#F8CB6E]">
             {demoNotice}
           </p>
         ) : null}

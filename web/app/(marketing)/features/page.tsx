@@ -1,161 +1,210 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowRight, CheckCircle2, Database, FileText, Globe, ShieldAlert, Wallet, Webhook } from "lucide-react";
+import { ArrowRight, CheckCircle2, Code2, Cpu, Database, Globe, ShieldAlert, Wallet, Webhook } from "lucide-react";
 
-const FEATURE_BLOCKS = [
+const CATEGORIES = ["All", "Payments", "Money Movement", "Financial Operations", "Security", "Automation", "Developer Infrastructure"] as const;
+
+const FEATURES = [
   {
     id: "wallet",
-    badge: "Backend Integrated",
-    title: "Smart Wallet & Integer Double-Entry Ledger",
+    category: "Money Movement",
+    badge: "Backend Active",
+    title: "Wallets & Integer Double-Entry Ledger",
     icon: Wallet,
-    summary: "Every balance is derived dynamically from append-only debit/credit entries enforced by DEFERRABLE Postgres triggers.",
+    summary: "Balances compute dynamically from immutable debit/credit postings enforced by DEFERRABLE Postgres triggers.",
     bullets: [
-      "Integer minor units (int64) — never floating-point",
-      "Sorted account row locking (FOR UPDATE) preventing deadlocks",
-      "Streaming CSV statements via GET /v1/wallets/{id}/statement.csv",
-      "Private payment assets via Neon Object Storage (/v1/assets)",
+      "Strict int64 integer minor units (never floating-point math)",
+      "Sorted FOR UPDATE account row locks eliminating deadlocks",
+      "Streaming CSV ledger statements (GET /v1/wallets/{id}/statement.csv)",
+      "Private Neon Object Storage assets (/v1/assets)",
     ],
-    href: "/wallet",
+    href: "/dashboard/wallets",
   },
   {
     id: "transfers",
-    badge: "Backend Integrated",
+    category: "Money Movement",
+    badge: "Backend Active",
     title: "Saga-Orchestrated Transfers & Compensation",
     icon: ArrowRight,
-    summary: "Durable multi-step transfer sagas isolate hold placement, risk screening, and ledger capture with automatic release compensation.",
+    summary: "Asynchronous sagas isolate wallet holds, evaluate velocity limits, and guarantee safe release compensation on rejection.",
     bullets: [
-      "Idempotency-Key deduplication with SHA-256 request fingerprinting",
-      "States: pending, in_review, funds_held, completed, compensating, failed, reversed",
-      "Outbox relay publishing events to NATS JetStream",
-      "202 Accepted async execution with GET /v1/transfers/{id} polling",
+      "UUID Idempotency-Key deduplication with SHA-256 request verification",
+      "Full state visibility: pending, in_review, funds_held, completed, compensating, failed, reversed",
+      "Transactional outbox relay publishing events cleanly to NATS JetStream",
+      "Non-blocking 202 Accepted orchestration with status polling",
     ],
-    href: "/transfers",
+    href: "/dashboard/transfers",
   },
   {
     id: "fx",
-    badge: "Backend Integrated",
+    category: "Financial Operations",
+    badge: "Backend Active",
     title: "Multi-Currency FX Engine",
     icon: Globe,
-    summary: "Fixed-point ten-billionth exchange rates with asymmetric banker rounding and expiring quote locks.",
+    summary: "Fixed-point exchange quotes supporting zero, two, and three decimal currencies with deterministic expiry windows.",
     bullets: [
-      "Supported currencies: USD, EUR, GBP, JPY, KWD (+ INR UI demo)",
-      "Configurable FX basis-point revenue fee ledger posting",
-      "Single-use quote locking (POST /v1/fx/quotes -> /v1/fx/conversions)",
-      "Countdown expiration visibility before execution",
+      "USD, EUR, GBP, JPY, KWD backend support (+ INR demo showcase)",
+      "Configurable FX basis-point spread fee accounting",
+      "Single-use expiring quote locking before execution",
+      "Deterministic mock conversion fallback in demo workspaces",
     ],
     href: "/currencies",
   },
   {
     id: "risk",
-    badge: "Internal Service + UI",
-    title: "Fraud Screening & Velocity Limits",
+    category: "Security",
+    badge: "Internal mTLS + UI",
+    title: "Velocity Fraud Screening & Manual Review",
     icon: ShieldAlert,
-    summary: "Redis sliding-window velocity scoring and threshold-based manual review holds safeguard money movement.",
+    summary: "Sliding-window Redis velocity thresholds pause elevated transfers into in_review holds pending human verification.",
     bullets: [
-      "Configurable 10m transaction velocity & 24h amount limits",
-      "Manual approval/rejection over internal mTLS :9083 (reviewer role)",
-      "Write-only immutable audit_log trail in PostgreSQL",
-      "Automatic compensation release when a review declines",
+      "Configurable 10m transaction count & 24h cumulative caps",
+      "Reviewer approval/rejection guarded over internal mTLS :9083",
+      "Append-only PostgreSQL audit_log rows",
+      "Automatic fund release when a held saga is declined",
     ],
-    href: "/risk",
+    href: "/dashboard/risk",
   },
   {
-    id: "analytics",
-    badge: "Backend Integrated (Webhooks)",
-    title: "Signed Webhooks & Reporting",
+    id: "webhooks",
+    category: "Developer Infrastructure",
+    badge: "Backend Active",
+    title: "Signed Outbound Webhooks & Events",
     icon: Webhook,
-    summary: "Standard Webhooks HMAC-SHA256 signatures, SSRF-safe outbound dialer, exponential retries, and manual replay.",
+    summary: "Standard Webhooks HMAC-SHA256 signatures, SSRF dialer validation, exponential retry scheduling, and replay controls.",
     bullets: [
-      "Headers: Webhook-Id, Webhook-Timestamp, Webhook-Signature (v1,...)",
-      "Constant-time verification with 5-minute replay tolerance",
-      "Event subscriptions: transfer.completed.v1, transfer.failed.v1, transfer.review_required.v1",
-      "CSV reconciliation & daily wallet balance integrity",
+      "Headers: Webhook-Id, Webhook-Timestamp, Webhook-Signature",
+      "Constant-time validation & 5-minute replay tolerance",
+      "Subscriptions: transfer.completed.v1, transfer.failed.v1, transfer.review_required.v1",
+      "One-time whsec_ signing key revelation at endpoint creation",
     ],
-    href: "/webhooks",
+    href: "/dashboard/developers/webhooks",
+  },
+  {
+    id: "automation",
+    category: "Automation",
+    badge: "Internal Cron Worker",
+    title: "Automated Ledger Reconciliation & Notifications",
+    icon: Cpu,
+    summary: "Leader-elected reconciliation verifies ledger balance invariants across accounts while NATS workers dispatch SMTP notifications.",
+    bullets: [
+      "Scheduled reconciliation job summaries persisted cleanly in Postgres",
+      "Dedicated exception tracking & CSV run export",
+      "Transactional outbox guarantees at-least-once event propagation",
+      "Operator notification center inbox",
+    ],
+    href: "/dashboard/reconciliation",
   },
   {
     id: "links",
-    badge: "Preview / Demo Module",
-    title: "Payment Links, Subscriptions, Escrow & Routing UI",
-    icon: FileText,
-    summary: "Clean product modules prepared for upcoming Gateway extensions — transparently badged as DEMO DATA until live routes exist.",
+    category: "Payments",
+    badge: "Preview + Assets Live",
+    title: "Payment Links, Invoices, Subscriptions & Disputes",
+    icon: Code2,
+    summary: "Complete operational UI for collection workflows, recurring billing, escrow splits, and private dispute document storage.",
     bullets: [
-      "Shareable payment links and standalone dark hosted checkout",
-      "Escrow milestone holding & marketplace split rules preview",
-      "Multi-level operational approvals workspace",
-      "Dispute evidence uploads wired to Neon private asset categories",
+      "Standalone dark hosted checkout workspace (/checkout/[id])",
+      "Dispute evidence uploads straight to Neon S3 (disputes/{id}/)",
+      "Customer directory & itemized invoice previews",
+      "Explicitly badged demo workflows until external processor APIs connect",
     ],
-    href: "/payment-links",
+    href: "/dashboard/payment-links",
+  },
+  {
+    id: "isolation",
+    category: "Financial Operations",
+    badge: "Architecture Core",
+    title: "Database-Per-Service Neon & Postgres Isolation",
+    icon: Database,
+    summary: "Auth, Wallet, Transfer, Notification, and Webhook services own isolated PostgreSQL databases with least-privilege runtime roles.",
+    bullets: [
+      "Pooled Neon connections for runtime scalability",
+      "Direct Neon endpoints for golang-migrate advisory locks",
+      "No shared mutable cross-service table writes",
+      "Full Docker Compose & Kubernetes Helm readiness",
+    ],
+    href: "/dashboard/reconciliation",
   },
 ];
 
 export default function FeaturesPage() {
+  const [cat, setCat] = useState<(typeof CATEGORIES)[number]>("All");
+  const visible = cat === "All" ? FEATURES : FEATURES.filter((f) => f.category === cat);
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
       <div className="max-w-3xl space-y-3">
-        <Badge variant="cyan">PLATFORM CAPABILITIES</Badge>
-        <h1 className="text-4xl font-semibold tracking-tight text-[#F5F7FF]">
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--pn-cyan)]">
+          PLATFORM CAPABILITIES
+        </p>
+        <h1 className="text-4xl font-semibold tracking-[-0.03em] text-[var(--pn-text)] sm:text-5xl">
           Purpose-built financial modules backed by Go &amp; Neon.
         </h1>
-        <p className="text-base text-[#9AA8C4]">
-          Every module clearly distinguishes live Go Gateway endpoints from upcoming product previews.
+        <p className="text-sm leading-relaxed text-[var(--pn-text-secondary)] sm:text-base">
+          Explore every capability across payments, money movement, security, automation, and
+          developer infrastructure—with honest markers showing live endpoints versus demo previews.
         </p>
       </div>
 
-      <div className="mt-12 grid gap-6 md:grid-cols-2">
-        {FEATURE_BLOCKS.map((item) => (
-          <Card key={item.id} id={item.id} className="scroll-mt-24">
-            <CardContent className="flex h-full flex-col justify-between p-6">
-              <div>
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#4F8CFF]/25 bg-[#4F8CFF]/10 text-[#43D9F5]">
-                    <item.icon className="h-5 w-5" />
+      {/* Interactive Category Filter */}
+      <div className="mt-8 flex flex-wrap gap-2">
+        {CATEGORIES.map((c) => (
+          <Button
+            key={c}
+            type="button"
+            size="sm"
+            variant={cat === c ? "white" : "secondary"}
+            onClick={() => setCat(c)}
+            className="rounded-full"
+          >
+            {c}
+          </Button>
+        ))}
+      </div>
+
+      <div className="mt-10 grid gap-6 md:grid-cols-2">
+        {visible.map((feat) => (
+          <Card key={feat.id} id={feat.id} className="scroll-mt-24">
+            <CardContent className="p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--pn-border-strong)] bg-[var(--pn-bg-secondary)] text-[var(--pn-primary)]">
+                    <feat.icon className="h-4.5 w-4.5" />
                   </div>
-                  <Badge variant={item.badge.includes("Preview") ? "warning" : "success"}>
-                    {item.badge}
-                  </Badge>
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--pn-text-muted)]">
+                      {feat.category}
+                    </p>
+                    <h2 className="text-base font-semibold text-[var(--pn-text)]">{feat.title}</h2>
+                  </div>
                 </div>
-                <h2 className="text-xl font-semibold text-[#F5F7FF]">{item.title}</h2>
-                <p className="mt-2 text-sm text-[#9AA8C4]">{item.summary}</p>
-                <ul className="mt-4 space-y-2">
-                  {item.bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-2 text-xs text-[#E2E8F8]">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#35D6A0]" />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
+                <Badge variant={feat.badge.includes("Active") ? "success" : "outline"} className="text-[10px]">
+                  {feat.badge}
+                </Badge>
               </div>
-              <div className="mt-6 pt-3 border-t border-slate-400/10">
-                <Button asChild size="sm" variant="secondary">
-                  <Link href={item.href}>
-                    Open module <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </Button>
+              <p className="text-xs leading-relaxed text-[var(--pn-text-secondary)]">{feat.summary}</p>
+              <ul className="space-y-2 border-t border-[var(--pn-border)] pt-3.5 text-xs text-[var(--pn-text)]">
+                {feat.bullets.map((b) => (
+                  <li key={b} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--pn-success)]" />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="pt-1">
+                <Link href={feat.href} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--pn-cyan)] hover:text-[var(--pn-text)]">
+                  Inspect module <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
-
-      <Card className="mt-12 border-[#4F8CFF]/25 bg-[#0C1224]">
-        <CardContent className="flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <Database className="mt-1 h-5 w-5 text-[#4F8CFF]" />
-            <div>
-              <h3 className="text-base font-semibold text-[#F5F7FF]">Preserving Backend Truth</h3>
-              <p className="text-xs text-[#9AA8C4]">
-                Switch between offline demo seeds and your local Go API Gateway anytime via NEXT_PUBLIC_DATA_MODE.
-              </p>
-            </div>
-          </div>
-          <Button asChild>
-            <Link href="/dashboard">Launch Console</Link>
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }

@@ -14,12 +14,12 @@ interface StatCardProps {
 }
 
 const ACCENT_RING = {
-  blue: "text-[#4F8CFF] bg-[#4F8CFF]/12 border-[#4F8CFF]/25",
-  violet: "text-[#815BFF] bg-[#815BFF]/12 border-[#815BFF]/25",
-  cyan: "text-[#43D9F5] bg-[#43D9F5]/12 border-[#43D9F5]/25",
-  emerald: "text-[#35D6A0] bg-[#35D6A0]/12 border-[#35D6A0]/25",
-  amber: "text-[#F5B95B] bg-[#F5B95B]/12 border-[#F5B95B]/25",
-  rose: "text-[#F16D83] bg-[#F16D83]/12 border-[#F16D83]/25",
+  blue: "text-[#8A94FF] bg-[rgba(99,91,255,0.12)] border-[rgba(99,91,255,0.24)]",
+  violet: "text-[#C8BEFF] bg-[rgba(123,97,255,0.12)] border-[rgba(123,97,255,0.24)]",
+  cyan: "text-[#6ED8FF] bg-[rgba(39,197,255,0.1)] border-[rgba(39,197,255,0.22)]",
+  emerald: "text-[#5CE1B2] bg-[rgba(34,197,139,0.1)] border-[rgba(34,197,139,0.22)]",
+  amber: "text-[#F8CB6E] bg-[rgba(245,185,66,0.1)] border-[rgba(245,185,66,0.22)]",
+  rose: "text-[#F796A0] bg-[rgba(240,100,114,0.1)] border-[rgba(240,100,114,0.22)]",
 };
 
 export function StatCard({
@@ -35,20 +35,22 @@ export function StatCard({
   return (
     <Card
       className={cn(
-        "group relative overflow-hidden transition-all duration-200 hover:border-[#4F8CFF]/35 hover:bg-[#141F39]",
+        "group relative overflow-hidden transition-colors duration-150 hover:border-[var(--pn-border-strong)] hover:bg-[#141E30]",
         className,
       )}
     >
-      <CardContent className="p-5">
+      <CardContent className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-[#9AA8C4]">{label}</p>
-            <div className="text-2xl font-semibold tracking-tight text-[#F5F7FF]">{value}</div>
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-xs font-medium text-[var(--pn-text-secondary)]">{label}</p>
+            <div className="tabular-money text-2xl font-semibold tracking-[-0.02em] text-[var(--pn-text)]">
+              {value}
+            </div>
           </div>
           {icon ? (
             <div
               className={cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border",
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
                 ACCENT_RING[accent],
               )}
             >
@@ -57,17 +59,17 @@ export function StatCard({
           ) : null}
         </div>
         {(hint || trend) && (
-          <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-            <span className="truncate text-[#6F7F9E]">{hint}</span>
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--pn-border-subtle)] pt-2.5 text-[11px]">
+            <span className="truncate text-[var(--pn-text-muted)]">{hint}</span>
             {trend ? (
               <span
                 className={cn(
-                  "font-mono font-medium",
+                  "shrink-0 font-mono font-medium",
                   trendTone === "up"
-                    ? "text-[#35D6A0]"
+                    ? "text-[var(--pn-success)]"
                     : trendTone === "down"
-                      ? "text-[#F16D83]"
-                      : "text-[#9AA8C4]",
+                      ? "text-[var(--pn-danger)]"
+                      : "text-[var(--pn-text-secondary)]",
                 )}
               >
                 {trend}

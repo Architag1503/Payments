@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`dark ${GeistSans.variable} ${GeistMono.variable}`}>
-      <body className="min-h-screen bg-[#070B18] font-sans text-[#F5F7FF] antialiased">
+      <body className="min-h-screen bg-[var(--pn-bg)] font-sans text-[var(--pn-text)] antialiased">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

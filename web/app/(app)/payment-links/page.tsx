@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
+import { formatDateUTC } from "@/lib/utils";
 import { ExternalLink, Plus, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -81,14 +82,14 @@ export default function PaymentLinksPage() {
                     <StatusBadge status={lnk.status} />
                   </div>
                   <p className="text-xs text-[#9AA8C4]">
-                    Customer: {lnk.customer} • Expires {new Date(lnk.expires_at).toLocaleDateString()}
+                    Customer: {lnk.customer} • Expires {formatDateUTC(lnk.expires_at)}
                   </p>
                   <p className="font-mono text-[11px] text-[#43D9F5]">{path}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
                   <CurrencyAmount amountMinor={lnk.amountMinor} currency={lnk.currency} includeCode className="mr-2 text-base font-semibold" />
-                  <CopyButton value={typeof window !== "undefined" ? `${window.location.origin}${path}` : path} label="Copy Link" />
+                  <CopyButton value={path} label="Copy Link" />
                   <Button asChild size="sm" variant="secondary">
                     <Link href={path}>
                       Open Checkout <ExternalLink className="h-3.5 w-3.5" />

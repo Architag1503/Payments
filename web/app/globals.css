@@ -10,7 +10,7 @@
   --color-popover: var(--pn-surface-elevated);
   --color-popover-foreground: var(--pn-text);
   --color-primary: var(--pn-primary);
-  --color-primary-foreground: #050914;
+  --color-primary-foreground: #ffffff;
   --color-secondary: var(--pn-surface-elevated);
   --color-secondary-foreground: var(--pn-text);
   --color-muted: var(--pn-bg-secondary);
@@ -18,9 +18,9 @@
   --color-accent: var(--pn-secondary);
   --color-accent-foreground: var(--pn-text);
   --color-destructive: var(--pn-danger);
-  --color-destructive-foreground: #090c18;
+  --color-destructive-foreground: #ffffff;
   --color-border: var(--pn-border);
-  --color-input: var(--pn-surface-elevated);
+  --color-input: var(--pn-bg-secondary);
   --color-ring: var(--pn-primary);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -42,30 +42,42 @@
     background-color: var(--pn-bg);
     color: var(--pn-text);
     font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
   }
 
   ::selection {
-    background: rgba(79, 140, 255, 0.35);
-    color: #f5f7ff;
+    background: rgba(99, 91, 255, 0.35);
+    color: var(--pn-text);
   }
 }
 
-.paynest-grid-bg {
+.paynest-arch-grid {
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(79, 140, 255, 0.14), transparent 36%),
-    radial-gradient(circle at 82% 18%, rgba(129, 91, 255, 0.14), transparent 40%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    radial-gradient(ellipse 68% 48% at 50% 0%, rgba(99, 91, 255, 0.13), transparent 72%),
+    radial-gradient(circle at 82% 24%, rgba(39, 197, 255, 0.08), transparent 44%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px;
 }
 
 .paynest-glass {
-  background: linear-gradient(180deg, rgba(23, 34, 59, 0.72), rgba(12, 18, 36, 0.86));
-  border: 1px solid rgba(148, 163, 184, 0.15);
-  box-shadow: 0 20px 60px -24px rgba(3, 7, 18, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(18, 26, 41, 0.88));
+  border: 1px solid var(--pn-border-strong);
+  box-shadow: var(--pn-shadow-overlay), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+}
+
+.paynest-panel {
+  background-color: var(--pn-surface);
+  border: 1px solid var(--pn-border);
+  box-shadow: var(--pn-shadow-surface);
+}
+
+.tabular-money {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
