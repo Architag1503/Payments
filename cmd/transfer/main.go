@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -43,8 +44,13 @@ var version = "dev"
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the service is ready: for Docker")
 	migrate := flag.Bool("migrate", false, "apply the database migrations, and exit")
+	verifyDB := flag.Bool("verify-db", false, "verify database connectivity, and exit")
 	flag.Parse()
-	cfg, err := loadConfig(config.New(os.LookupEnv), *migrate)
+	if err := config.LoadDotEnv(); err != nil {
+		fmt.Fprintln(os.Stderr, "transfer:", err)
+		os.Exit(2)
+	}
+	cfg, err := loadConfig(config.New(os.LookupEnv), *migrate, *verifyDB)
 	if err != nil {
 		// There's no logger yet: its settings are part of the configuration.
 		fmt.Fprintln(os.Stderr, "transfer:", err)
@@ -71,12 +77,20 @@ func main() {
 	// Apply the migrations, then exit: the one-shot step before a new version
 	// starts, in Compose, and in Kubernetes.
 	if *migrate {
-		version, err := postgres.Migrate(cfg.migrationURL(), db.Migrations("transfer"))
+		version, err := postgres.Migrate(cfg.DB.MigrationURL, db.Migrations("transfer"))
 		if err != nil {
 			logger.Error("migrate", "err", err)
 			os.Exit(1)
 		}
 		logger.Info("database migrated", "schema_version", version)
+		return
+	}
+
+	if *verifyDB {
+		if err := postgres.VerifyAndLog(context.Background(), cfg.DBPool, "transfer", cfg.DB.Provider, logger); err != nil {
+			logger.Error("verify database", "err", err)
+			os.Exit(1)
+		}
 		return
 	}
 
@@ -88,12 +102,16 @@ func main() {
 		os.Exit(1)
 	}
 
-	pool, err := postgres.NewPool(context.Background(), cfg.DatabaseURL, int32(cfg.DBMaxConns))
+	pool, err := postgres.NewPoolWithConfig(context.Background(), cfg.DBPool)
 	if err != nil {
 		logger.Error("connect to postgres", "err", err)
 		os.Exit(1)
 	}
-	logger.Info("connected to postgres", "max_conns", pool.Config().MaxConns)
+	logger.Info("connected to postgres",
+		"provider", cmp.Or(cfg.DB.Provider, "default"),
+		"max_conns", pool.Config().MaxConns,
+		"min_conns", pool.Config().MinConns,
+	)
 	outbox.RegisterMetrics(pool)
 	postgres.RegisterMetrics("main", pool)
 
@@ -202,7 +220,7 @@ func main() {
 	relayCtx, stopRelay := context.WithCancel(context.Background())
 	var orch, relay sync.WaitGroup
 	orch.Go(func() { orchestrator.Run(orchCtx) })
-	relay.Go(func() { outbox.NewRelay(pool, js, logger).WithListenDSN(cfg.directURL()).Run(relayCtx) })
+	relay.Go(func() { outbox.NewRelay(pool, js, logger).WithListenDSN(cfg.DB.DirectURL).Run(relayCtx) })
 
 	go func() {
 		logger.Info("transfer service listening", "addr", srv.Addr)

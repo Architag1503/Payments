@@ -4,11 +4,31 @@ package config
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
+
+// LoadDotEnv loads variables from local dotenv files (by default .env.local
+// followed by .env) when they exist on disk. Variables already set in the
+// process environment take precedence and are never overwritten. Missing files
+// are ignored so containerized and Kubernetes deployments require no .env file.
+func LoadDotEnv(paths ...string) error {
+	if len(paths) == 0 {
+		paths = []string{".env.local", ".env"}
+	}
+	for _, p := range paths {
+		err := godotenv.Load(p)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("load %s: %w", p, err)
+		}
+	}
+	return nil
+}
 
 // Env reads typed values from environment variables. It doesn't stop at the
 // first problem: it collects them all, so a misconfigured service reports

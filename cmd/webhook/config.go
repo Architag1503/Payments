@@ -7,56 +7,49 @@ import (
 
 	"github.com/fiston-user/payments/internal/platform/config"
 	"github.com/fiston-user/payments/internal/platform/logging"
+	"github.com/fiston-user/payments/internal/platform/postgres"
 	"github.com/fiston-user/payments/internal/webhook"
 )
 
 // Config is everything the webhook service reads from its environment.
 type Config struct {
-	Env                  string // development or production
-	HTTPAddr             string
-	ShutdownTimeout      time.Duration
-	DrainDelay           time.Duration // how long readiness fails before we stop
-	LogLevel             slog.Level
-	LogFormat            string
-	DatabaseURL          string
-	MigrationDatabaseURL string
-	DBMaxConns           int
-	NATSURL              string
-	PublicKeyFile        string
-	RetrySchedule        []time.Duration // the wait before each retry
-}
-
-// migrationURL returns the direct database URL for migrations, falling back to
-// DatabaseURL when WEBHOOK_MIGRATION_DATABASE_URL is not set.
-func (c Config) migrationURL() string {
-	if c.MigrationDatabaseURL != "" {
-		return c.MigrationDatabaseURL
-	}
-	return c.DatabaseURL
+	Env             string // development or production
+	HTTPAddr        string
+	ShutdownTimeout time.Duration
+	DrainDelay      time.Duration // how long readiness fails before we stop
+	LogLevel        slog.Level
+	LogFormat       string
+	DB              postgres.ServiceDSNs
+	DBPool          postgres.Config
+	NATSURL         string
+	PublicKeyFile   string
+	RetrySchedule   []time.Duration // the wait before each retry
 }
 
 // loadConfig reads the configuration. Everything has a sensible default except
 // secrets, and every missing or invalid variable is reported at once.
-func loadConfig(env *config.Env, migrateOnly ...bool) (Config, error) {
-	migrating := len(migrateOnly) > 0 && migrateOnly[0]
+func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
+	skipRuntimeSecrets := migrateOnly || verifyOnly
+	dsns := postgres.ResolveServiceDSNs(env, "webhook", migrateOnly)
+
+	publicKeyFile := ""
+	if skipRuntimeSecrets {
+		publicKeyFile = env.String("WEBHOOK_AUTH_PUBLIC_KEY_FILE", "")
+	} else {
+		publicKeyFile = env.Required("WEBHOOK_AUTH_PUBLIC_KEY_FILE")
+	}
+
 	c := Config{
-		Env:                  env.OneOf("APP_ENV", "development", "development", "production"),
-		HTTPAddr:             env.String("WEBHOOK_HTTP_ADDR", ":8085"),
-		ShutdownTimeout:      env.Duration("WEBHOOK_SHUTDOWN_TIMEOUT", 10*time.Second),
-		DrainDelay:           env.Duration("WEBHOOK_DRAIN_DELAY", 0),
-		LogLevel:             config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
-		DatabaseURL:          env.String("WEBHOOK_DATABASE_URL", ""),
-		MigrationDatabaseURL: env.String("WEBHOOK_MIGRATION_DATABASE_URL", ""),
-		DBMaxConns:           env.Int("WEBHOOK_DB_MAX_CONNS", 10),
-		NATSURL:              env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
-		PublicKeyFile:        env.Required("WEBHOOK_AUTH_PUBLIC_KEY_FILE"),
-		RetrySchedule:        config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
-	}
-	if !migrating && c.DatabaseURL == "" {
-		env.Invalid("WEBHOOK_DATABASE_URL", "required, but not set")
-	}
-	if migrating && c.migrationURL() == "" {
-		env.Invalid("WEBHOOK_MIGRATION_DATABASE_URL", "required when WEBHOOK_DATABASE_URL is not set")
+		Env:             env.OneOf("APP_ENV", "development", "development", "production"),
+		HTTPAddr:        env.String("WEBHOOK_HTTP_ADDR", ":8085"),
+		ShutdownTimeout: env.Duration("WEBHOOK_SHUTDOWN_TIMEOUT", 10*time.Second),
+		DrainDelay:      env.Duration("WEBHOOK_DRAIN_DELAY", 0),
+		LogLevel:        config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
+		DB:              dsns,
+		DBPool:          postgres.LoadPoolConfig(env, "WEBHOOK_", dsns.Provider, dsns.RuntimeURL, 10),
+		NATSURL:         env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
+		PublicKeyFile:   publicKeyFile,
+		RetrySchedule:   config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
 	}
 
 	// Text logs for humans in development, JSON for log collectors in production.
@@ -66,9 +59,6 @@ func loadConfig(env *config.Env, migrateOnly ...bool) (Config, error) {
 	}
 	c.LogFormat = env.OneOf("LOG_FORMAT", format, "text", "json")
 
-	if c.DBMaxConns < 1 || c.DBMaxConns > 100 {
-		env.Invalid("WEBHOOK_DB_MAX_CONNS", "must be between 1 and 100")
-	}
 	return c, env.Err()
 }
 

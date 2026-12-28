@@ -78,21 +78,26 @@ func TestNeonIntegration(t *testing.T) {
 
 	pools := make(map[string]*pgxpool.Pool, len(services))
 	for _, svc := range services {
-		pool, err := postgres.NewPool(ctx, requireEnv(t, svc.envKey), 2)
+		dsn := requireEnv(t, svc.envKey)
+		verifyRes, err := postgres.VerifyConnection(ctx, postgres.Config{
+			URL:            dsn,
+			MaxConns:       2,
+			MinConns:       0,
+			ConnectTimeout: 10 * time.Second,
+		}, svc.name)
+		if err != nil {
+			t.Fatalf("%s VerifyConnection: %v", svc.name, err)
+		}
+		if verifyRes.User != svc.wantRole || verifyRes.Database != svc.name || !verifyRes.SSLInUse {
+			t.Fatalf("%s unexpected VerifyResult: %+v", svc.name, verifyRes)
+		}
+
+		pool, err := postgres.NewPool(ctx, dsn, 2)
 		if err != nil {
 			t.Fatalf("%s NewPool: %v", svc.name, err)
 		}
 		pools[svc.name] = pool
 		defer pool.Close()
-
-		var role, dbName string
-		if err := pool.QueryRow(ctx, "SELECT current_user, current_database()").Scan(&role, &dbName); err != nil {
-			t.Fatalf("%s identity query: %v", svc.name, err)
-		}
-		if role != svc.wantRole || dbName != svc.name {
-			t.Fatalf("%s connected as role=%q db=%q, want role=%q db=%q",
-				svc.name, role, dbName, svc.wantRole, svc.name)
-		}
 
 		var version int
 		var dirty bool
@@ -103,8 +108,38 @@ func TestNeonIntegration(t *testing.T) {
 			t.Fatalf("%s schema_migrations = (%d, %v), want (%d, false)",
 				svc.name, version, dirty, svc.wantVersion)
 		}
-		t.Logf("[PASS] %-12s pooled runtime role=%s db=%s schema_version=%d dirty=%v",
-			svc.name, role, dbName, version, dirty)
+
+		// Perform an isolated transactional write/read/delete probe on each DB
+		// without mutating application tables or schema.
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("%s begin temp probe tx: %v", svc.name, err)
+		}
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE e2e_probe (id uuid PRIMARY KEY, note text NOT NULL) ON COMMIT DROP`); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("%s create temp table: %v", svc.name, err)
+		}
+		probeID := uuid.New()
+		if _, err := tx.Exec(ctx, `INSERT INTO e2e_probe (id, note) VALUES ($1, $2)`, probeID, "neon-e2e"); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("%s insert temp table: %v", svc.name, err)
+		}
+		var gotNote string
+		if err := tx.QueryRow(ctx, `SELECT note FROM e2e_probe WHERE id = $1`, probeID).Scan(&gotNote); err != nil || gotNote != "neon-e2e" {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("%s select temp table: note=%q err=%v", svc.name, gotNote, err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM e2e_probe WHERE id = $1`, probeID); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("%s delete temp table: %v", svc.name, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatalf("%s commit temp probe tx: %v", svc.name, err)
+		}
+
+		t.Logf("[PASS] %-12s role=%s db=%s ssl=%v(%s) recovery=%v schema_version=%d dirty=%v temp_crud=ok",
+			svc.name, verifyRes.User, verifyRes.Database, verifyRes.SSLInUse, verifyRes.SSLProtocol,
+			verifyRes.InRecovery, version, dirty)
 	}
 
 	// Verify cross-database isolation: wallet_app must not connect to auth.

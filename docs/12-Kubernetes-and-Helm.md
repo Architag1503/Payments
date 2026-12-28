@@ -37,3 +37,15 @@ One DRY chart drives all 6 services via `.Values.services`:
      migrate -path db/<service>/migrations -database "$OWNER_URL" force <last_clean_version>
      ```
   4. Re-run `helm upgrade --install ...` (with `helm.sh/hook-delete-policy: before-hook-creation`, Helm deletes the failed hook Job and runs a fresh single-pod Job) or revert via `helm rollback payments <revision>` if a chart rollback is needed.
+
+## Neon Database Secrets (`<service>-db`)
+When deploying the Helm chart against managed Neon PostgreSQL instead of in-cluster Postgres (`deploy/kind/infra.yaml`), create one `<service>-db` Secret per service with both the pooled runtime URL (`url`) and direct migration owner URL (`owner-url`), leaving `values.yaml` and `ConfigMap`s free of credentials:
+
+```bash
+for s in wallet auth transfer notification webhook; do
+  kubectl create secret generic "${s}-db" \
+    --from-literal=url="$(neon connection-string production --database-name "${s}" --role-name "${s}_app" --pooled)" \
+    --from-literal=owner-url="$(neon connection-string production --database-name "${s}" --role-name "${s}_owner")" \
+    --dry-run=client -o yaml | kubectl apply -f -
+done
+```

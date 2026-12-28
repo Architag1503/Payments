@@ -33,6 +33,10 @@ var version = "dev"
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the service is ready: for Docker")
 	flag.Parse()
+	if err := config.LoadDotEnv(); err != nil {
+		fmt.Fprintln(os.Stderr, "gateway:", err)
+		os.Exit(2)
+	}
 	cfg, err := loadConfig(config.New(os.LookupEnv))
 	if err != nil {
 		// There's no logger yet: its settings are part of the configuration.

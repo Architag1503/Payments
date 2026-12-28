@@ -177,27 +177,112 @@ Database schema migrations run exclusively via single-pod `pre-install,pre-upgra
 
 ## Neon Cloud Integration (Lakebase Postgres & Private Object Storage)
 
-The platform supports **Neon** for managed serverless PostgreSQL (`wallet`, `auth`, `transfer`, `notification`, `webhook`) and S3-compatible **Object Storage** (private bucket `payment-assets`) alongside local Docker Compose PostgreSQL.
+The platform supports **Neon PostgreSQL** for its five isolated microservice databases (`auth`, `wallet`, `transfer`, `notification`, `webhook`) and **Neon Object Storage** (private bucket `payment-assets`) alongside the existing local Docker Compose and Kubernetes PostgreSQL setups.
 
-- **Neon CLI Setup & Deploy**:
-  ```bash
-  npm i -g neon@latest
-  neon login
-  neon init -y --org-id <org-id> --project-id <project-id> --branch production --services postgres,object-storage
-  neon config plan
-  neon deploy
-  ```
-- **Pooled vs. Direct PostgreSQL Connections**:
-  - `<SVC>_DATABASE_URL` points to Neon's **pooled** (`-pooler`) host using least-privilege `<svc>_app` roles for runtime `pgxpool.Pool` traffic.
-  - `<SVC>_MIGRATION_DATABASE_URL` points to Neon's **direct** (unpooled) host using `<svc>_owner` roles for `-migrate` (`golang-migrate` advisory locks and `CREATE INDEX CONCURRENTLY`).
-  - Session-scoped `pg_advisory_lock` (leader election) and outbox `LISTEN/NOTIFY` automatically use a direct `<svc>_app` connection (`postgres.DirectDSN` or `<SVC>_DIRECT_DATABASE_URL`).
-- **Private Object Storage (`payment-assets`)**:
-  - Configured in [`neon.ts`](neon.ts) (`access: "private"`) and accessed exclusively server-side via [`internal/platform/storage`](internal/platform/storage) (AWS SDK Go v2 S3, path-style SigV4) using Neon's `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `STORAGE_BUCKET`.
-  - Authenticated `/v1/assets` endpoints (`internal/wallet/assets*.go`) authorize caller ownership, enforce MIME/extension/magic-byte/size validation, store metadata in `wallet.payment_assets`, prevent path traversal, issue short-lived presigned URLs, and clean up orphaned S3 objects on database errors.
-  - Key prefixes: `disputes/{dispute_id}/`, `invoices/{invoice_id}/`, `receipts/{payment_id}/`, `merchant-documents/{merchant_id}/`, and `attachments/{resource_id}/`.
-- **Local PostgreSQL Preservation**: Leaving `*_MIGRATION_DATABASE_URL` and `AWS_*` unset runs the full stack against local Docker Compose PostgreSQL without Neon credentials.
+> **Important note on `neondb` vs. service databases:** A newly created Neon project provides one default `DATABASE_URL` pointing to `neondb`. This platform maintains a strict **database-per-service** boundary (`auth`, `wallet`, `transfer`, `notification`, `webhook`), so service-specific runtime (`*_DATABASE_URL`) and migration (`*_MIGRATION_DATABASE_URL`) URLs must target those five service databases—not `neondb`.
 
-See the complete [Neon Setup & Operations Guide](docs/neon-setup.md) for role provisioning, migration commands, end-to-end validation, and troubleshooting.
+### 1. Neon Project & Branch Setup
+
+1. Install and authenticate the Neon CLI (or use the Neon Console):
+   ```bash
+   npm i -g neon@latest
+   neon login
+   neon init -y --org-id <org-id> --project-id <project-id> --branch production --services postgres,object-storage
+   neon config plan
+   neon deploy
+   ```
+
+### 2. Required PostgreSQL Databases & Least-Privilege Roles
+
+On branch `production`, each microservice owns an independent database (`auth`, `wallet`, `transfer`, `notification`, `webhook`) with two roles:
+- `<svc>_owner`: database owner used exclusively for `-migrate` DDL jobs.
+- `<svc>_app`: least-privilege runtime role (`CONNECT` restricted to its own database only; DDL and append-only ledger/audit updates revoked).
+
+See [Neon Setup & Operations Guide](docs/neon-setup.md) for the exact `neon databases create`, `neon roles create`, and `REVOKE CONNECT ... FROM PUBLIC` commands.
+
+### 3. Obtaining Pooled and Direct Connection URLs
+
+Always retrieve verified endpoints from Neon CLI/dashboard rather than guessing hostnames (never paste credentials into source control):
+
+```bash
+# Pooled endpoint (-pooler) for runtime pgxpool traffic (<svc>_app)
+neon connection-string production --database-name <svc> --role-name <svc>_app --pooled
+
+# Direct endpoint (unpooled) for migrations, advisory locks, and LISTEN/NOTIFY (<svc>_owner)
+neon connection-string production --database-name <svc> --role-name <svc>_owner
+```
+
+All Neon connections require SSL (`sslmode=require`, preserving `channel_binding=require`).
+
+### 4. Environment Variable Configuration
+
+Each Go service automatically loads `.env.local` and `.env` (if present, without overriding exported process environment variables). Copy [`.env.example`](.env.example) to `.env` (gitignored) and populate placeholders only with real secrets locally:
+
+- **Database provider toggle:** `DATABASE_PROVIDER=local` or `DATABASE_PROVIDER=neon` (leave unset for legacy/Compose/Helm URL pass-through).
+- **Per-service runtime (pooled):** `AUTH_DATABASE_URL`, `WALLET_DATABASE_URL`, `TRANSFER_DATABASE_URL`, `NOTIFICATION_DATABASE_URL`, `WEBHOOK_DATABASE_URL`.
+- **Per-service migration (direct):** `AUTH_MIGRATION_DATABASE_URL`, `WALLET_MIGRATION_DATABASE_URL`, `TRANSFER_MIGRATION_DATABASE_URL`, `NOTIFICATION_MIGRATION_DATABASE_URL`, `WEBHOOK_MIGRATION_DATABASE_URL`.
+- **Shared Neon fallback inputs (used with `DATABASE_PROVIDER=neon` when service URLs are omitted):** `PGUSER`, `PGPASSWORD`, `NEON_POOLER_HOST`, `NEON_DIRECT_HOST`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED` (URLs are constructed safely with Go's `net/url` package so special password characters are escaped).
+- **Pool tuning:** `<SVC>_DB_MAX_CONNS`, `<SVC>_DB_MIN_CONNS`, `DB_POOL_MAX_CONNS`, `DB_POOL_MIN_CONNS` (`0` default for Neon), `DB_POOL_MAX_CONN_LIFETIME`, `DB_POOL_MAX_CONN_IDLE_TIME` (`5m` default for Neon), `DB_POOL_HEALTH_CHECK_PERIOD`, `DB_CONNECT_TIMEOUT` (`10s` default).
+- **Private Object Storage (`payment-assets`):** `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `STORAGE_BUCKET`, `STORAGE_MAX_BYTES`, `STORAGE_URL_TTL`.
+
+### 5. Running Go Services & Verifying Connectivity Locally
+
+Verify database connectivity, identity, PostgreSQL version, and TLS without printing secrets or needing NATS/Redis/certs running:
+
+```bash
+go run ./cmd/auth -verify-db
+go run ./cmd/wallet -verify-db
+go run ./cmd/transfer -verify-db
+go run ./cmd/notification -verify-db
+go run ./cmd/webhook -verify-db
+```
+
+Start the supporting local infrastructure (Redis/NATS/Mailpit via Compose) and run any binary (`go run ./cmd/auth`, `go run ./cmd/wallet`, etc.) with `.env` populated.
+
+### 6. Selecting Neon vs. Local PostgreSQL
+
+- **Local PostgreSQL (`DATABASE_PROVIDER=local`):** Keeps all local Docker Compose URLs (`localhost:5432` / `postgres:5432`, `sslmode=disable`) and ignores shared Neon hosts without requiring internet access. Leave `AWS_*` unset to run locally without Object Storage (`/v1/assets` returns `503 storage_unavailable`).
+- **Neon (`DATABASE_PROVIDER=neon`):** Routes runtime pools through Neon's `-pooler` endpoint (`MinConns=0`, `MaxConnIdleTime=5m`, SSL enforced) and automatically derives unpooled direct DSNs for `jobs.Elector` advisory locks and `outbox.Relay` `LISTEN/NOTIFY` (`postgres.DirectDSN` / `<SVC>_DIRECT_DATABASE_URL`).
+
+### 7. Running Database Migrations
+
+Migrations use `golang-migrate` (`pgx5://`), PostgreSQL advisory locks, and `CREATE INDEX CONCURRENTLY` (`db/wallet/migrations/000010_entries_by_time.up.sql`), so they **must** target Neon's **direct (unpooled)** endpoint (`*_MIGRATION_DATABASE_URL` rejects `-pooler` hosts):
+
+```bash
+go run ./cmd/auth -migrate
+go run ./cmd/wallet -migrate
+go run ./cmd/transfer -migrate
+go run ./cmd/notification -migrate
+go run ./cmd/webhook -migrate
+```
+
+### 8. Configuring Kubernetes Secrets
+
+Do not put database URLs or passwords into ConfigMaps or Helm `values.yaml`. Create one Secret per database service containing the pooled runtime URL (`url`) and direct migration owner URL (`owner-url`):
+
+```bash
+for svc in auth wallet transfer notification webhook; do
+  kubectl create secret generic "${svc}-db" \
+    --from-literal=url="$(neon connection-string production --database-name "${svc}" --role-name "${svc}_app" --pooled)" \
+    --from-literal=owner-url="$(neon connection-string production --database-name "${svc}" --role-name "${svc}_owner")" \
+    --dry-run=client -o yaml | kubectl apply -f -
+done
+```
+
+### 9. Private Object Storage (`payment-assets`)
+
+- Configured in [`neon.ts`](neon.ts) (`access: "private"`) and accessed exclusively server-side via [`internal/platform/storage`](internal/platform/storage) (AWS SDK Go v2 S3, path-style SigV4) with authenticated `/v1/assets` endpoints (`internal/wallet/assets*.go`), MIME/magic-byte/size validation, `wallet.payment_assets` metadata persistence, short-lived presigned URLs, and orphan S3 cleanup.
+- Supported prefixes: `disputes/{dispute_id}/`, `invoices/{invoice_id}/`, `receipts/{payment_id}/`, `merchant-documents/{merchant_id}/`, and `attachments/{resource_id}/`.
+
+### 10. Troubleshooting & Security Best Practices
+
+- **Security:** Never commit `.env`, `.env.local`, `.neon`, or `secrets/`; never expose credentials or raw DSNs in logs (`postgres.RedactDSN` strips passwords on errors); rotate any exposed Neon credentials immediately and update Secrets before deployment.
+- **Troubleshooting:**
+  - *`-pooler` migration error:* Ensure `*_MIGRATION_DATABASE_URL` (or `NEON_DIRECT_HOST`) points to the unpooled host, not `-pooler`.
+  - *Cold-start timeouts:* Increase `DB_CONNECT_TIMEOUT` (default `10s`) if suspended computes take longer to wake.
+  - *Role permission errors (`42501`):* Verify runtime roles use `*_app` while schema changes/grants run as `*_owner`.
+
+See the complete [Neon Setup & Operations Guide](docs/neon-setup.md) for detailed provisioning, pool sizing, end-to-end validation, and CLI recovery steps.
 
 ---
 
