@@ -286,6 +286,42 @@ See the complete [Neon Setup & Operations Guide](docs/neon-setup.md) for detaile
 
 ---
 
+## Paynest Web Frontend (`web/`)
+
+The **Paynest** Next.js frontend lives cleanly isolated in [`web/`](web/package.json) without altering the Go microservices or Neon backend configuration.
+
+### Frontend Architecture & Modes
+
+- **Framework & Visual Stack:** Next.js 15 App Router, React 19, TypeScript 5.8, Tailwind CSS 4.2, Radix UI primitives, `lucide-react`, interactive Three.js / React Three Fiber 3D hero visual (`PaynestHeroScene`), Motion + GSAP + Lenis smooth scroll on marketing pages, and Recharts + TanStack Table + TanStack Query + Zustand for operational dashboards.
+- **Public Marketing (`/`):** Landing hero, interactive 3D core + telemetry preview, payment flow (`Initiate -> Authenticate -> Validate -> Process -> Settle -> Notify`), security engineering overview, API snippets, `/features`, `/pricing`, `/about`, `/contact`, `/security`, `/docs`, `/terms`, and `/privacy`.
+- **BFF Authentication & Proxy (`/api/auth/*`, `/api/gateway/[...path]`):** Stores Go Auth `access_token` (`Ed25519`) and `refresh_token` in server-managed `HttpOnly` cookies (never in `localStorage`) and proxies browser requests to `API_BASE_URL` (default `http://localhost:8080`), preventing cross-origin preflight failures on `DELETE` endpoints.
+- **Data Modes (`NEXT_PUBLIC_DATA_MODE`):**
+  - `mock` (default): Deterministic seeded data (`web/mocks/seed/`) clearly badged **`DEMO DATA`**, preserving real UI workflows locally with clear notices that no real funds move.
+  - `api`: Connects authenticated requests to the running Go API Gateway (`auth`, `wallets`, `deposits`, `transfers`, `fx`, `webhooks`, `assets`, and CSV wallet statements). Modules without public Gateway endpoints (e.g., internal mTLS `/internal/*` ops, subscriptions, escrow, disputes UI previews) stay clearly labeled as preview or internal-only.
+
+### Quick Start & Verification (`web/`)
+
+```bash
+cd web
+cp .env.example .env.local   # Set NEXT_PUBLIC_DATA_MODE=api when Go Gateway (:8080) is running
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+Validation commands:
+
+```bash
+cd web
+npm run typecheck            # tsc --noEmit
+npm run lint                 # eslint .
+npm test                     # Vitest unit & component tests
+npm run build                # Next.js production build
+npx playwright install chromium
+npm run test:e2e             # Desktop (1440x900) & mobile (390x844) Playwright verification
+```
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):

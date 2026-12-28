@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "../styles/tokens.css";
+
+@theme inline {
+  --color-background: var(--pn-bg);
+  --color-foreground: var(--pn-text);
+  --color-card: var(--pn-surface);
+  --color-card-foreground: var(--pn-text);
+  --color-popover: var(--pn-surface-elevated);
+  --color-popover-foreground: var(--pn-text);
+  --color-primary: var(--pn-primary);
+  --color-primary-foreground: #050914;
+  --color-secondary: var(--pn-surface-elevated);
+  --color-secondary-foreground: var(--pn-text);
+  --color-muted: var(--pn-bg-secondary);
+  --color-muted-foreground: var(--pn-text-secondary);
+  --color-accent: var(--pn-secondary);
+  --color-accent-foreground: var(--pn-text);
+  --color-destructive: var(--pn-danger);
+  --color-destructive-foreground: #090c18;
+  --color-border: var(--pn-border);
+  --color-input: var(--pn-surface-elevated);
+  --color-ring: var(--pn-primary);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--pn-border);
+  }
+
+  html {
+    color-scheme: dark;
+    background-color: var(--pn-bg);
+    color: var(--pn-text);
+  }
+
+  body {
+    background-color: var(--pn-bg);
+    color: var(--pn-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(79, 140, 255, 0.35);
+    color: #f5f7ff;
+  }
+}
+
+.paynest-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(79, 140, 255, 0.14), transparent 36%),
+    radial-gradient(circle at 82% 18%, rgba(129, 91, 255, 0.14), transparent 40%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+.paynest-glass {
+  background: linear-gradient(180deg, rgba(23, 34, 59, 0.72), rgba(12, 18, 36, 0.86));
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  box-shadow: 0 20px 60px -24px rgba(3, 7, 18, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
