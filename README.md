@@ -58,7 +58,7 @@ The system implements double-entry ledger accounting, idempotent money movement,
 | Component | Entrypoint | Ports | Responsibilities |
 |---|---|---|---|
 | **Gateway** | [`cmd/gateway`](cmd/gateway) | `8080`, internal `9080`, mTLS `9088` | Public API edge, EdDSA JWT checks, Redis Lua token-bucket rate limiting, timeouts, reverse proxy & gRPC translation |
-| **Wallet** | [`cmd/wallet`](cmd/wallet) | `8081`, gRPC `9081`, internal `9091` | Double-entry ledger, deposits, holds/capture/release, idempotency, expiring FX quotes, leader-elected reconciliation, CSV reports |
+| **Wallet** | [`cmd/wallet`](cmd/wallet) | `8081`, gRPC `9081`, internal `9091` | Double-entry ledger, deposits, holds/capture/release, idempotency, expiring FX quotes, leader-elected reconciliation, CSV reports, private payment assets (`/v1/assets`) |
 | **Auth** | [`cmd/auth`](cmd/auth) | `8082`, internal `9082` | User registration/login, Argon2id hashing, Ed25519 JWT issuance, rotating refresh tokens with reuse detection, RBAC (`reviewer`) |
 | **Transfer** | [`cmd/transfer`](cmd/transfer) | `8083`, internal `9083` | Transfer saga engine, Redis sliding-window velocity limits, risk rules engine, manual review workflow, immutable `audit_log` |
 | **Notification** | [`cmd/notification`](cmd/notification) | `8084` | Idempotent NATS JetStream consumer, backoff retries, PostgreSQL dead-letter queue (`-replay-dead-letters`), SMTP delivery |
@@ -91,6 +91,7 @@ Supporting tools under [`cmd/`](cmd):
 ├── gen/                 # Generated protobuf and gRPC Go stubs
 ├── internal/            # Domain packages (wallet, auth, transfer, notification, webhook, gateway, fx) & platform libs
 ├── loadtest/            # k6 transfer load script and PostgreSQL statement/saga analysis queries
+├── neon.ts              # Neon declarative configuration (Lakebase Postgres & private payment-assets bucket)
 ├── proto/               # Protobuf service contracts validated with buf
 └── scripts/             # Sample local traffic generator
 ```
@@ -174,13 +175,39 @@ Database schema migrations run exclusively via single-pod `pre-install,pre-upgra
 
 ---
 
+## Neon Cloud Integration (Lakebase Postgres & Private Object Storage)
+
+The platform supports **Neon** for managed serverless PostgreSQL (`wallet`, `auth`, `transfer`, `notification`, `webhook`) and S3-compatible **Object Storage** (private bucket `payment-assets`) alongside local Docker Compose PostgreSQL.
+
+- **Neon CLI Setup & Deploy**:
+  ```bash
+  npm i -g neon@latest
+  neon login
+  neon init -y --org-id <org-id> --project-id <project-id> --branch production --services postgres,object-storage
+  neon config plan
+  neon deploy
+  ```
+- **Pooled vs. Direct PostgreSQL Connections**:
+  - `<SVC>_DATABASE_URL` points to Neon's **pooled** (`-pooler`) host using least-privilege `<svc>_app` roles for runtime `pgxpool.Pool` traffic.
+  - `<SVC>_MIGRATION_DATABASE_URL` points to Neon's **direct** (unpooled) host using `<svc>_owner` roles for `-migrate` (`golang-migrate` advisory locks and `CREATE INDEX CONCURRENTLY`).
+  - Session-scoped `pg_advisory_lock` (leader election) and outbox `LISTEN/NOTIFY` automatically use a direct `<svc>_app` connection (`postgres.DirectDSN` or `<SVC>_DIRECT_DATABASE_URL`).
+- **Private Object Storage (`payment-assets`)**:
+  - Configured in [`neon.ts`](neon.ts) (`access: "private"`) and accessed exclusively server-side via [`internal/platform/storage`](internal/platform/storage) (AWS SDK Go v2 S3, path-style SigV4) using Neon's `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `STORAGE_BUCKET`.
+  - Authenticated `/v1/assets` endpoints (`internal/wallet/assets*.go`) authorize caller ownership, enforce MIME/extension/magic-byte/size validation, store metadata in `wallet.payment_assets`, prevent path traversal, issue short-lived presigned URLs, and clean up orphaned S3 objects on database errors.
+  - Key prefixes: `disputes/{dispute_id}/`, `invoices/{invoice_id}/`, `receipts/{payment_id}/`, `merchant-documents/{merchant_id}/`, and `attachments/{resource_id}/`.
+- **Local PostgreSQL Preservation**: Leaving `*_MIGRATION_DATABASE_URL` and `AWS_*` unset runs the full stack against local Docker Compose PostgreSQL without Neon credentials.
+
+See the complete [Neon Setup & Operations Guide](docs/neon-setup.md) for role provisioning, migration commands, end-to-end validation, and troubleshooting.
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):
 
 - **Architecture & Core Design:** [Project Overview](docs/00-Project-Overview.md) · [System Architecture](docs/01-Architecture.md) · [Tech Stack](docs/02-Technology-Stack.md) · [Database Design](docs/04-Database-Design.md)
 - **APIs & Distributed Flows:** [API Documentation](docs/05-API-Documentation.md) · [gRPC Communication](docs/06-gRPC-Communication.md) · [Event-Driven Architecture](docs/07-Event-Driven-Architecture.md) · [Saga Pattern](docs/08-Saga-Pattern.md)
-- **Operations & Reliability:** [Environment Setup](docs/03-Environment-Setup.md) · [Testing Strategy](docs/09-Testing-Strategy.md) · [Observability](docs/10-Observability.md) · [Docker & CI/CD](docs/11-Docker-and-CI-CD.md) · [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md) · [Security](docs/13-Security.md) · [Performance](docs/14-Performance.md) · [Chaos Engineering](docs/15-Chaos-Engineering.md) · [Troubleshooting](docs/16-Troubleshooting.md)
+- **Operations & Reliability:** [Environment Setup](docs/03-Environment-Setup.md) · [Neon Setup](docs/neon-setup.md) · [Testing Strategy](docs/09-Testing-Strategy.md) · [Observability](docs/10-Observability.md) · [Docker & CI/CD](docs/11-Docker-and-CI-CD.md) · [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md) · [Security](docs/13-Security.md) · [Performance](docs/14-Performance.md) · [Chaos Engineering](docs/15-Chaos-Engineering.md) · [Troubleshooting](docs/16-Troubleshooting.md)
 - **Incremental Build Notes:** [`docs/episodes/episode-01.md`](docs/episodes/episode-01.md) – [`docs/episodes/episode-24.md`](docs/episodes/episode-24.md)
 
 ---

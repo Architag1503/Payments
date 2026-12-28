@@ -30,6 +30,7 @@ var tracer = otel.Tracer("github.com/fiston-user/payments/internal/platform/outb
 // drops the second copy, because both carry the event's ID as Nats-Msg-Id.
 type Relay struct {
 	pool      *pgxpool.Pool
+	listenDSN string // optional direct DSN for LISTEN when pool uses a transaction pooler
 	js        jetstream.JetStream
 	logger    *slog.Logger
 	BatchSize int           // events per database transaction
@@ -39,6 +40,13 @@ type Relay struct {
 // NewRelay returns a Relay for the outbox table in pool's database.
 func NewRelay(pool *pgxpool.Pool, js jetstream.JetStream, logger *slog.Logger) *Relay {
 	return &Relay{pool: pool, js: js, logger: logger, BatchSize: 100, MaxWait: 5 * time.Second}
+}
+
+// WithListenDSN configures a direct PostgreSQL connection string for LISTEN
+// notifications so PgBouncer transaction-pooled connections do not reject LISTEN.
+func (r *Relay) WithListenDSN(dsn string) *Relay {
+	r.listenDSN = dsn
+	return r
 }
 
 // message is an outbox row, waiting to be published.
@@ -159,12 +167,21 @@ func (r *Relay) listen(ctx context.Context, wake chan<- struct{}) {
 }
 
 func (r *Relay) waitForNotifications(ctx context.Context, wake chan<- struct{}) error {
-	pc, err := r.pool.Acquire(ctx)
-	if err != nil {
-		return err
+	var conn *pgx.Conn
+	if r.listenDSN != "" {
+		var err error
+		conn, err = pgx.Connect(ctx, r.listenDSN)
+		if err != nil {
+			return err
+		}
+	} else {
+		pc, err := r.pool.Acquire(ctx)
+		if err != nil {
+			return err
+		}
+		// A listening connection can't go back to the pool: it's ours for good.
+		conn = pc.Hijack()
 	}
-	// A listening connection can't go back to the pool: it's ours for good.
-	conn := pc.Hijack()
 	defer conn.Close(context.Background())
 
 	if _, err := conn.Exec(ctx, "LISTEN outbox"); err != nil {

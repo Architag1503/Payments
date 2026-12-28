@@ -12,33 +12,51 @@ import (
 
 // Config is everything the webhook service reads from its environment.
 type Config struct {
-	Env             string // development or production
-	HTTPAddr        string
-	ShutdownTimeout time.Duration
-	DrainDelay      time.Duration // how long readiness fails before we stop
-	LogLevel        slog.Level
-	LogFormat       string
-	DatabaseURL     string
-	DBMaxConns      int
-	NATSURL         string
-	PublicKeyFile   string
-	RetrySchedule   []time.Duration // the wait before each retry
+	Env                  string // development or production
+	HTTPAddr             string
+	ShutdownTimeout      time.Duration
+	DrainDelay           time.Duration // how long readiness fails before we stop
+	LogLevel             slog.Level
+	LogFormat            string
+	DatabaseURL          string
+	MigrationDatabaseURL string
+	DBMaxConns           int
+	NATSURL              string
+	PublicKeyFile        string
+	RetrySchedule        []time.Duration // the wait before each retry
+}
+
+// migrationURL returns the direct database URL for migrations, falling back to
+// DatabaseURL when WEBHOOK_MIGRATION_DATABASE_URL is not set.
+func (c Config) migrationURL() string {
+	if c.MigrationDatabaseURL != "" {
+		return c.MigrationDatabaseURL
+	}
+	return c.DatabaseURL
 }
 
 // loadConfig reads the configuration. Everything has a sensible default except
 // secrets, and every missing or invalid variable is reported at once.
-func loadConfig(env *config.Env) (Config, error) {
+func loadConfig(env *config.Env, migrateOnly ...bool) (Config, error) {
+	migrating := len(migrateOnly) > 0 && migrateOnly[0]
 	c := Config{
-		Env:             env.OneOf("APP_ENV", "development", "development", "production"),
-		HTTPAddr:        env.String("WEBHOOK_HTTP_ADDR", ":8085"),
-		ShutdownTimeout: env.Duration("WEBHOOK_SHUTDOWN_TIMEOUT", 10*time.Second),
-		DrainDelay:      env.Duration("WEBHOOK_DRAIN_DELAY", 0),
-		LogLevel:        config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
-		DatabaseURL:     env.Required("WEBHOOK_DATABASE_URL"),
-		DBMaxConns:      env.Int("WEBHOOK_DB_MAX_CONNS", 10),
-		NATSURL:         env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
-		PublicKeyFile:   env.Required("WEBHOOK_AUTH_PUBLIC_KEY_FILE"),
-		RetrySchedule:   config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
+		Env:                  env.OneOf("APP_ENV", "development", "development", "production"),
+		HTTPAddr:             env.String("WEBHOOK_HTTP_ADDR", ":8085"),
+		ShutdownTimeout:      env.Duration("WEBHOOK_SHUTDOWN_TIMEOUT", 10*time.Second),
+		DrainDelay:           env.Duration("WEBHOOK_DRAIN_DELAY", 0),
+		LogLevel:             config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
+		DatabaseURL:          env.String("WEBHOOK_DATABASE_URL", ""),
+		MigrationDatabaseURL: env.String("WEBHOOK_MIGRATION_DATABASE_URL", ""),
+		DBMaxConns:           env.Int("WEBHOOK_DB_MAX_CONNS", 10),
+		NATSURL:              env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
+		PublicKeyFile:        env.Required("WEBHOOK_AUTH_PUBLIC_KEY_FILE"),
+		RetrySchedule:        config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
+	}
+	if !migrating && c.DatabaseURL == "" {
+		env.Invalid("WEBHOOK_DATABASE_URL", "required, but not set")
+	}
+	if migrating && c.migrationURL() == "" {
+		env.Invalid("WEBHOOK_MIGRATION_DATABASE_URL", "required when WEBHOOK_DATABASE_URL is not set")
 	}
 
 	// Text logs for humans in development, JSON for log collectors in production.

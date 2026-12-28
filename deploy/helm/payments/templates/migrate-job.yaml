@@ -40,6 +40,8 @@ spec:
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
+            - name: {{ upper $name }}_MIGRATION_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: {{ $svc.database }}, key: owner-url}}
             - name: {{ upper $name }}_DATABASE_URL
               valueFrom: {secretKeyRef: {name: {{ $svc.database }}, key: owner-url}}
           securityContext:

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/fiston-user/payments/internal/platform/authn"
@@ -69,6 +70,10 @@ func New(cfg Config) http.Handler {
 	mux.Handle("GET /v1/wallets/{id}/statement.csv", private(reportTimeout, newProxy(cfg.WalletAPI)))
 	// Quotes and conversions: only our users call them, so they stay REST.
 	mux.Handle("/v1/fx/", private(walletTimeout, newProxy(cfg.WalletAPI)))
+	// Private payment assets backed by Neon Object Storage.
+	walletProxy := newProxy(cfg.WalletAPI)
+	mux.Handle("/v1/assets", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/assets/", private(reportTimeout, walletProxy))
 
 	// Transfers are sagas now: the transfer service runs them.
 	transfers := newProxy(cfg.Transfers)
@@ -120,11 +125,18 @@ func timeout(d time.Duration) httpx.Middleware {
 	}
 }
 
-// limitBody caps request bodies at n bytes, the proxied ones too.
+const maxAssetUploadBody = 6 << 20 // 5 MiB file limit + multipart header overhead
+
+// limitBody caps request bodies at n bytes, allowing larger multipart payloads
+// exclusively on the authenticated asset upload route.
 func limitBody(n int64) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, n)
+			limit := n
+			if r.Method == http.MethodPost && strings.TrimSuffix(r.URL.Path, "/") == "/v1/assets" {
+				limit = maxAssetUploadBody
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 		})
 	}

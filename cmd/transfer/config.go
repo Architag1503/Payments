@@ -6,47 +6,71 @@ import (
 
 	"github.com/fiston-user/payments/internal/platform/config"
 	"github.com/fiston-user/payments/internal/platform/logging"
+	"github.com/fiston-user/payments/internal/platform/postgres"
 	"github.com/fiston-user/payments/internal/transfer/risk"
 )
 
 // Config is everything the transfer service reads from its environment.
 type Config struct {
-	Env             string // development or production
-	HTTPAddr        string
-	ShutdownTimeout time.Duration
-	DrainDelay      time.Duration // how long readiness fails before we stop
-	LogLevel        slog.Level
-	LogFormat       string
-	DatabaseURL     string
-	DBMaxConns      int
-	WalletAddr      string // the wallet's gRPC API
-	PublicKeyFile   string
-	NATSURL         string
-	NATSReplicas    int           // copies of the TRANSFER stream: 1 locally, 3 in production
-	RedisURL        string        // the risk checks' velocity counters
-	ReviewTimeout   time.Duration // then a transfer in review is rejected
-	Risk            risk.Limits
-	TLSDir          string // our certificate and key, and our CA's: for mTLS
-	InternalAddr    string // the review API, over mTLS
+	Env                  string // development or production
+	HTTPAddr             string
+	ShutdownTimeout      time.Duration
+	DrainDelay           time.Duration // how long readiness fails before we stop
+	LogLevel             slog.Level
+	LogFormat            string
+	DatabaseURL          string
+	MigrationDatabaseURL string
+	DirectDatabaseURL    string
+	DBMaxConns           int
+	WalletAddr           string // the wallet's gRPC API
+	PublicKeyFile        string
+	NATSURL              string
+	NATSReplicas         int           // copies of the TRANSFER stream: 1 locally, 3 in production
+	RedisURL             string        // the risk checks' velocity counters
+	ReviewTimeout        time.Duration // then a transfer in review is rejected
+	Risk                 risk.Limits
+	TLSDir               string // our certificate and key, and our CA's: for mTLS
+	InternalAddr         string // the review API, over mTLS
+}
+
+// migrationURL returns the direct database URL for migrations, falling back to
+// DatabaseURL when TRANSFER_MIGRATION_DATABASE_URL is not set.
+func (c Config) migrationURL() string {
+	if c.MigrationDatabaseURL != "" {
+		return c.MigrationDatabaseURL
+	}
+	return c.DatabaseURL
+}
+
+// directURL returns the unpooled runtime DSN for LISTEN/NOTIFY, deriving it from
+// Neon's pooled host when TRANSFER_DIRECT_DATABASE_URL is not explicitly set.
+func (c Config) directURL() string {
+	if c.DirectDatabaseURL != "" {
+		return c.DirectDatabaseURL
+	}
+	return postgres.DirectDSN(c.DatabaseURL)
 }
 
 // loadConfig reads the configuration. Everything has a sensible default except
 // secrets, and every missing or invalid variable is reported at once.
-func loadConfig(env *config.Env) (Config, error) {
+func loadConfig(env *config.Env, migrateOnly ...bool) (Config, error) {
+	migrating := len(migrateOnly) > 0 && migrateOnly[0]
 	c := Config{
-		Env:             env.OneOf("APP_ENV", "development", "development", "production"),
-		HTTPAddr:        env.String("TRANSFER_HTTP_ADDR", ":8083"),
-		ShutdownTimeout: env.Duration("TRANSFER_SHUTDOWN_TIMEOUT", 10*time.Second),
-		DrainDelay:      env.Duration("TRANSFER_DRAIN_DELAY", 0),
-		LogLevel:        config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
-		DatabaseURL:     env.Required("TRANSFER_DATABASE_URL"),
-		DBMaxConns:      env.Int("TRANSFER_DB_MAX_CONNS", 10),
-		WalletAddr:      env.String("TRANSFER_WALLET_ADDR", "dns:///localhost:9081"),
-		PublicKeyFile:   env.Required("TRANSFER_AUTH_PUBLIC_KEY_FILE"),
-		NATSURL:         env.String("TRANSFER_NATS_URL", "nats://localhost:4222"),
-		NATSReplicas:    env.Int("TRANSFER_NATS_REPLICAS", 1),
-		RedisURL:        env.String("TRANSFER_REDIS_URL", "redis://localhost:6379/0"),
-		ReviewTimeout:   env.Duration("TRANSFER_REVIEW_TIMEOUT", 24*time.Hour),
+		Env:                  env.OneOf("APP_ENV", "development", "development", "production"),
+		HTTPAddr:             env.String("TRANSFER_HTTP_ADDR", ":8083"),
+		ShutdownTimeout:      env.Duration("TRANSFER_SHUTDOWN_TIMEOUT", 10*time.Second),
+		DrainDelay:           env.Duration("TRANSFER_DRAIN_DELAY", 0),
+		LogLevel:             config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
+		DatabaseURL:          env.String("TRANSFER_DATABASE_URL", ""),
+		MigrationDatabaseURL: env.String("TRANSFER_MIGRATION_DATABASE_URL", ""),
+		DirectDatabaseURL:    env.String("TRANSFER_DIRECT_DATABASE_URL", ""),
+		DBMaxConns:           env.Int("TRANSFER_DB_MAX_CONNS", 10),
+		WalletAddr:           env.String("TRANSFER_WALLET_ADDR", "dns:///localhost:9081"),
+		PublicKeyFile:        env.Required("TRANSFER_AUTH_PUBLIC_KEY_FILE"),
+		NATSURL:              env.String("TRANSFER_NATS_URL", "nats://localhost:4222"),
+		NATSReplicas:         env.Int("TRANSFER_NATS_REPLICAS", 1),
+		RedisURL:             env.String("TRANSFER_REDIS_URL", "redis://localhost:6379/0"),
+		ReviewTimeout:        env.Duration("TRANSFER_REVIEW_TIMEOUT", 24*time.Hour),
 		Risk: risk.Limits{
 			MaxCount:       env.Int("TRANSFER_RISK_MAX_COUNT", 5),
 			CountWindow:    env.Duration("TRANSFER_RISK_COUNT_WINDOW", 10*time.Minute),
@@ -58,6 +82,12 @@ func loadConfig(env *config.Env) (Config, error) {
 		},
 		TLSDir:       env.String("TRANSFER_TLS_DIR", "secrets/tls/transfer"),
 		InternalAddr: env.String("TRANSFER_INTERNAL_ADDR", ":9083"),
+	}
+	if !migrating && c.DatabaseURL == "" {
+		env.Invalid("TRANSFER_DATABASE_URL", "required, but not set")
+	}
+	if migrating && c.migrationURL() == "" {
+		env.Invalid("TRANSFER_MIGRATION_DATABASE_URL", "required when TRANSFER_DATABASE_URL is not set")
 	}
 
 	// Text logs for humans in development, JSON for log collectors in production.

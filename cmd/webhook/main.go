@@ -35,7 +35,7 @@ func main() {
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the service is ready: for Docker")
 	migrate := flag.Bool("migrate", false, "apply the database migrations, and exit")
 	flag.Parse()
-	cfg, err := loadConfig(config.New(os.LookupEnv))
+	cfg, err := loadConfig(config.New(os.LookupEnv), *migrate)
 	if err != nil {
 		// There's no logger yet: its settings are part of the configuration.
 		fmt.Fprintln(os.Stderr, "webhook:", err)
@@ -62,7 +62,7 @@ func main() {
 	// Apply the migrations, then exit: the one-shot step before a new version
 	// starts, in Compose, and in Kubernetes.
 	if *migrate {
-		version, err := postgres.Migrate(cfg.DatabaseURL, db.Migrations("webhook"))
+		version, err := postgres.Migrate(cfg.migrationURL(), db.Migrations("webhook"))
 		if err != nil {
 			logger.Error("migrate", "err", err)
 			os.Exit(1)

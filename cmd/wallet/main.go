@@ -32,6 +32,7 @@ import (
 	"github.com/fiston-user/payments/internal/platform/outbox"
 	"github.com/fiston-user/payments/internal/platform/postgres"
 	"github.com/fiston-user/payments/internal/platform/redis"
+	"github.com/fiston-user/payments/internal/platform/storage"
 	"github.com/fiston-user/payments/internal/platform/telemetry"
 	"github.com/fiston-user/payments/internal/wallet"
 	"github.com/fiston-user/payments/internal/wallet/walletevents"
@@ -50,7 +51,7 @@ func main() {
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the service is ready: for Docker")
 	migrate := flag.Bool("migrate", false, "apply the database migrations, and exit")
 	flag.Parse()
-	cfg, err := loadConfig(config.New(os.LookupEnv))
+	cfg, err := loadConfig(config.New(os.LookupEnv), *migrate)
 	if err != nil {
 		// There's no logger yet: its settings are part of the configuration.
 		fmt.Fprintln(os.Stderr, "wallet:", err)
@@ -77,7 +78,7 @@ func main() {
 	// Apply the migrations, then exit: the one-shot step before a new version
 	// starts, in Compose, and in Kubernetes.
 	if *migrate {
-		version, err := postgres.Migrate(cfg.DatabaseURL, db.Migrations("wallet"))
+		version, err := postgres.Migrate(cfg.migrationURL(), db.Migrations("wallet"))
 		if err != nil {
 			logger.Error("migrate", "err", err)
 			os.Exit(1)
@@ -175,14 +176,27 @@ func main() {
 		logger.Error("fx rates", "err", err)
 		os.Exit(1)
 	}
+	var objectStore storage.Store
+	if cfg.Storage.Configured() {
+		s3Client, err := storage.NewS3Client(cfg.Storage)
+		if err != nil {
+			logger.Error("configure object storage", "err", err)
+			os.Exit(1)
+		}
+		objectStore = s3Client
+		logger.Info("configured object storage", "bucket", s3Client.Bucket(), "region", cfg.Storage.Region)
+	}
+
 	store := wallet.NewStore(pool).ReportsOn(reports)
 	svc := wallet.NewService(store).WithFX(wallet.FX{
 		Rates: rates, QuoteTTL: cfg.FXQuoteTTL, FeeBps: int64(cfg.FXFeeBps),
 	})
 	keys := idempotency.NewStore(pool, rdb)
 	handler := wallet.NewHandler(svc, keys)
+	assets := wallet.NewAssetHandler(wallet.NewAssetService(pool, objectStore))
 	api := http.NewServeMux()
 	handler.Register(api)
+	assets.Register(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	// Reports for finance, over mTLS: only our back office's tools may fetch them.
@@ -247,7 +261,7 @@ func main() {
 		At:    cfg.ReconcileAt,
 		Run:   wallet.ReconcileJob(store, logger),
 	})
-	elector := jobs.NewElector(cfg.DatabaseURL, "wallet-jobs", logger)
+	elector := jobs.NewElector(cfg.directURL(), "wallet-jobs", logger)
 	var leader sync.WaitGroup
 	leader.Go(func() { elector.Run(ctx, runner.Run) })
 
@@ -255,7 +269,7 @@ func main() {
 	// it keeps publishing while the servers drain, and stops after them.
 	relayCtx, stopRelay := context.WithCancel(context.Background())
 	var relay sync.WaitGroup
-	relay.Go(func() { outbox.NewRelay(pool, js, logger).Run(relayCtx) })
+	relay.Go(func() { outbox.NewRelay(pool, js, logger).WithListenDSN(cfg.directURL()).Run(relayCtx) })
 
 	go func() {
 		logger.Info("wallet service listening", "addr", srv.Addr)
