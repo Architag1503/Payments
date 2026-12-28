@@ -188,6 +188,18 @@ type AccountBalance struct {
 	Balance   int64     `json:"balance"`
 }
 
+type AuditLog struct {
+	ID        int64     `json:"id"`
+	At        time.Time `json:"at"`
+	Actor     string    `json:"actor"`
+	Action    string    `json:"action"`
+	Target    string    `json:"target"`
+	Details   []byte    `json:"details"`
+	Client    string    `json:"client"`
+	RequestID string    `json:"request_id"`
+	TraceID   string    `json:"trace_id"`
+}
+
 type CheckoutSession struct {
 	ID             uuid.UUID          `json:"id"`
 	PaymentLinkID  uuid.UUID          `json:"payment_link_id"`
@@ -205,6 +217,17 @@ type CheckoutSession struct {
 	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
+}
+
+type CircuitBreakerEvent struct {
+	ID            int64     `json:"id"`
+	ProviderCode  string    `json:"provider_code"`
+	PreviousState string    `json:"previous_state"`
+	NewState      string    `json:"new_state"`
+	Reason        string    `json:"reason"`
+	FailureCount  int32     `json:"failure_count"`
+	Actor         string    `json:"actor"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type Entry struct {
@@ -301,6 +324,9 @@ type Payment struct {
 	CreatedAt             time.Time              `json:"created_at"`
 	UpdatedAt             time.Time              `json:"updated_at"`
 	SettledAt             pgtype.Timestamptz     `json:"settled_at"`
+	Region                string                 `json:"region"`
+	RoutingDecisionID     *uuid.UUID             `json:"routing_decision_id"`
+	AttemptCount          int32                  `json:"attempt_count"`
 }
 
 type PaymentAsset struct {
@@ -353,19 +379,167 @@ type PaymentStateEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Provider struct {
+	ID                  uuid.UUID `json:"id"`
+	ProviderCode        string    `json:"provider_code"`
+	DisplayName         string    `json:"display_name"`
+	Enabled             bool      `json:"enabled"`
+	Environment         string    `json:"environment"`
+	Priority            int32     `json:"priority"`
+	SupportedCurrencies []string  `json:"supported_currencies"`
+	SupportedMethods    []string  `json:"supported_methods"`
+	SupportedRegions    []string  `json:"supported_regions"`
+	MinAmount           int64     `json:"min_amount"`
+	MaxAmount           int64     `json:"max_amount"`
+	MerchantAccountReq  bool      `json:"merchant_account_req"`
+	SupportsRefunds     bool      `json:"supports_refunds"`
+	SupportsCapture     bool      `json:"supports_capture"`
+	SupportsRecurring   bool      `json:"supports_recurring"`
+	CapacityPerMinute   int32     `json:"capacity_per_minute"`
+	Restrictions        []byte    `json:"restrictions"`
+	CircuitConfig       []byte    `json:"circuit_config"`
+	CapabilityVersion   int32     `json:"capability_version"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+type ProviderAccount struct {
+	ID                 uuid.UUID   `json:"id"`
+	ProviderID         uuid.UUID   `json:"provider_id"`
+	MerchantID         *uuid.UUID  `json:"merchant_id"`
+	ExternalAccountRef string      `json:"external_account_ref"`
+	ConfigSecretRef    string      `json:"config_secret_ref"`
+	Environment        string      `json:"environment"`
+	Status             string      `json:"status"`
+	WeightOverride     pgtype.Int4 `json:"weight_override"`
+	PriorityOverride   pgtype.Int4 `json:"priority_override"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
 type ProviderAttempt struct {
-	ID                int64     `json:"id"`
-	PaymentID         uuid.UUID `json:"payment_id"`
-	Provider          string    `json:"provider"`
-	Operation         string    `json:"operation"`
-	AttemptNumber     int32     `json:"attempt_number"`
-	RequestReference  string    `json:"request_reference"`
-	ResponseReference string    `json:"response_reference"`
-	Status            string    `json:"status"`
-	ErrorCode         string    `json:"error_code"`
-	ErrorMessage      string    `json:"error_message"`
-	LatencyMs         int32     `json:"latency_ms"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                  int64              `json:"id"`
+	PaymentID           uuid.UUID          `json:"payment_id"`
+	Provider            string             `json:"provider"`
+	Operation           string             `json:"operation"`
+	AttemptNumber       int32              `json:"attempt_number"`
+	RequestReference    string             `json:"request_reference"`
+	ResponseReference   string             `json:"response_reference"`
+	Status              string             `json:"status"`
+	ErrorCode           string             `json:"error_code"`
+	ErrorMessage        string             `json:"error_message"`
+	LatencyMs           int32              `json:"latency_ms"`
+	CreatedAt           time.Time          `json:"created_at"`
+	RoutingDecisionID   *uuid.UUID         `json:"routing_decision_id"`
+	ProviderAccountID   *uuid.UUID         `json:"provider_account_id"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	RequestFingerprint  string             `json:"request_fingerprint"`
+	ErrorClassification string             `json:"error_classification"`
+	ResponseMetadata    []byte             `json:"response_metadata"`
+	StartedAt           time.Time          `json:"started_at"`
+	CompletedAt         pgtype.Timestamptz `json:"completed_at"`
+}
+
+type ProviderCircuitState struct {
+	ProviderCode        string             `json:"provider_code"`
+	State               string             `json:"state"`
+	FailureCount        int32              `json:"failure_count"`
+	ConsecutiveFailures int32              `json:"consecutive_failures"`
+	HalfOpenProbes      int32              `json:"half_open_probes"`
+	HalfOpenSuccesses   int32              `json:"half_open_successes"`
+	OpenedAt            pgtype.Timestamptz `json:"opened_at"`
+	OpenUntil           pgtype.Timestamptz `json:"open_until"`
+	LastFailureAt       pgtype.Timestamptz `json:"last_failure_at"`
+	LastSuccessAt       pgtype.Timestamptz `json:"last_success_at"`
+	LastFailureReason   string             `json:"last_failure_reason"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
+type ProviderFeeSchedule struct {
+	ID            uuid.UUID          `json:"id"`
+	ProviderID    uuid.UUID          `json:"provider_id"`
+	Currency      string             `json:"currency"`
+	PaymentMethod string             `json:"payment_method"`
+	PercentageBps int32              `json:"percentage_bps"`
+	FixedFee      int64              `json:"fixed_fee"`
+	Version       int32              `json:"version"`
+	Active        bool               `json:"active"`
+	EffectiveAt   time.Time          `json:"effective_at"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	CreatedBy     string             `json:"created_by"`
+	CreatedAt     time.Time          `json:"created_at"`
+}
+
+type ProviderHealthSnapshot struct {
+	ProviderCode        string             `json:"provider_code"`
+	Environment         string             `json:"environment"`
+	PaymentMethod       string             `json:"payment_method"`
+	Currency            string             `json:"currency"`
+	WindowLabel         string             `json:"window_label"`
+	TotalAttempts       int32              `json:"total_attempts"`
+	SucceededAttempts   int32              `json:"succeeded_attempts"`
+	FailedAttempts      int32              `json:"failed_attempts"`
+	DeclinedAttempts    int32              `json:"declined_attempts"`
+	TimeoutAttempts     int32              `json:"timeout_attempts"`
+	UnknownOutcomes     int32              `json:"unknown_outcomes"`
+	RateLimitedAttempts int32              `json:"rate_limited_attempts"`
+	P50LatencyMs        int32              `json:"p50_latency_ms"`
+	P95LatencyMs        int32              `json:"p95_latency_ms"`
+	P99LatencyMs        int32              `json:"p99_latency_ms"`
+	LastSuccessAt       pgtype.Timestamptz `json:"last_success_at"`
+	LastFailureAt       pgtype.Timestamptz `json:"last_failure_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
+type RoutingDecision struct {
+	ID                    uuid.UUID   `json:"id"`
+	PaymentID             uuid.UUID   `json:"payment_id"`
+	MerchantID            uuid.UUID   `json:"merchant_id"`
+	PolicyID              *uuid.UUID  `json:"policy_id"`
+	PolicyVersion         int32       `json:"policy_version"`
+	Strategy              string      `json:"strategy"`
+	SelectedProviderCode  string      `json:"selected_provider_code"`
+	SelectedAccountID     *uuid.UUID  `json:"selected_account_id"`
+	SelectionReason       string      `json:"selection_reason"`
+	EligibleProviders     []byte      `json:"eligible_providers"`
+	IneligibleProviders   []byte      `json:"ineligible_providers"`
+	ProviderScores        []byte      `json:"provider_scores"`
+	MetricsSnapshot       []byte      `json:"metrics_snapshot"`
+	FailoverFromAttemptID pgtype.Int8 `json:"failover_from_attempt_id"`
+	CorrelationID         string      `json:"correlation_id"`
+	CreatedAt             time.Time   `json:"created_at"`
+}
+
+type RoutingPolicy struct {
+	ID            uuid.UUID  `json:"id"`
+	Name          string     `json:"name"`
+	Scope         string     `json:"scope"`
+	MerchantID    *uuid.UUID `json:"merchant_id"`
+	PaymentMethod string     `json:"payment_method"`
+	Currency      string     `json:"currency"`
+	Region        string     `json:"region"`
+	Strategy      string     `json:"strategy"`
+	Config        []byte     `json:"config"`
+	Version       int32      `json:"version"`
+	Active        bool       `json:"active"`
+	EffectiveAt   time.Time  `json:"effective_at"`
+	CreatedBy     string     `json:"created_by"`
+	UpdatedBy     string     `json:"updated_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type RoutingPolicyVersion struct {
+	ID           uuid.UUID `json:"id"`
+	PolicyID     uuid.UUID `json:"policy_id"`
+	Version      int32     `json:"version"`
+	Scope        string    `json:"scope"`
+	Strategy     string    `json:"strategy"`
+	Config       []byte    `json:"config"`
+	Active       bool      `json:"active"`
+	ChangedBy    string    `json:"changed_by"`
+	ChangeReason string    `json:"change_reason"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type Transaction struct {
