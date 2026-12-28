@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/fiston-user/payments/internal/platform/events"
 	"github.com/fiston-user/payments/internal/platform/natsx"
 	"github.com/fiston-user/payments/internal/platform/telemetry"
 	"github.com/fiston-user/payments/internal/transfer/transferevents"
+	"github.com/fiston-user/payments/internal/wallet/walletevents"
 	"github.com/fiston-user/payments/internal/webhook/webhookdb"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go/jetstream"
@@ -64,6 +66,26 @@ func (f *FanOut) Consume(ctx context.Context, js jetstream.JetStream) (jetstream
 	return consumer.Consume(f.handle)
 }
 
+// ConsumeWallet starts the durable consumer on the WALLET stream for payment
+// and payment-link events.
+func (f *FanOut) ConsumeWallet(ctx context.Context, js jetstream.JetStream) (jetstream.ConsumeContext, error) {
+	if err := natsx.WaitForStream(ctx, js, walletevents.Stream); err != nil {
+		return nil, err
+	}
+	consumer, err := js.CreateOrUpdateConsumer(ctx, walletevents.Stream, jetstream.ConsumerConfig{
+		Durable:        "webhook-wallet",
+		Description:    "turns wallet payment and payment-link events into webhook deliveries",
+		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>"},
+		DeliverPolicy:  jetstream.DeliverNewPolicy,
+		AckPolicy:      jetstream.AckExplicitPolicy,
+		AckWait:        30 * time.Second,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("consumer on %s: %w", walletevents.Stream, err)
+	}
+	return consumer.Consume(f.handle)
+}
+
 func (f *FanOut) handle(msg jetstream.Msg) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -91,18 +113,40 @@ func (f *FanOut) handle(msg jetstream.Msg) {
 // by NATS, finds its deliveries already there, and writes nothing.
 func (f *FanOut) fanOut(ctx context.Context, data []byte) (int64, error) {
 	var evt events.Event
-	var t transferevents.Transfer
 	if err := json.Unmarshal(data, &evt); err != nil {
 		return 0, fmt.Errorf("%w: %w", errUndecodable, err)
 	}
-	if err := json.Unmarshal(evt.Data, &t); err != nil {
-		return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+	var targetUser uuid.UUID
+	switch {
+	case strings.HasPrefix(evt.Type, "transfer."):
+		var t transferevents.Transfer
+		if err := json.Unmarshal(evt.Data, &t); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = t.UserID
+	case strings.HasPrefix(evt.Type, "wallet.payment_link."):
+		var l walletevents.PaymentLinkEvent
+		if err := json.Unmarshal(evt.Data, &l); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = l.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.payment."):
+		var p walletevents.PaymentEvent
+		if err := json.Unmarshal(evt.Data, &p); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = p.MerchantID
+	default:
+		return 0, nil
+	}
+	if targetUser == uuid.Nil {
+		return 0, nil
 	}
 	payload, err := json.Marshal(Payload{ID: evt.ID, Type: evt.Type, CreatedAt: evt.OccurredAt, Data: evt.Data})
 	if err != nil {
 		return 0, err
 	}
 	return f.q.FanOut(ctx, webhookdb.FanOutParams{
-		UserID: t.UserID, EventID: evt.ID, EventType: evt.Type, Payload: payload,
+		UserID: targetUser, EventID: evt.ID, EventType: evt.Type, Payload: payload,
 	})
 }

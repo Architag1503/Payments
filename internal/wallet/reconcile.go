@@ -54,6 +54,29 @@ var checks = []struct{ name, query string }{
 	// Events leave within five minutes: in seconds, the oldest one waiting.
 	{"outbox_lag", `SELECT 'outbox', '', 300, extract(epoch FROM now() - min(created_at))::bigint
 		FROM outbox WHERE published_at IS NULL HAVING min(created_at) < now() - interval '5 minutes'`},
+	// Every SUCCEEDED checkout payment matches its ledger settlement credit exactly.
+	{"payment_ledger_mismatch", `SELECT p.id::text, p.currency, p.amount,
+		coalesce((SELECT sum(e.amount) FROM entries e
+			WHERE e.transaction_id = p.internal_transaction_id
+			  AND e.account_id = p.merchant_wallet_id
+			  AND e.direction = 'credit'), 0)::bigint
+		FROM payments p
+		WHERE p.status = 'SUCCEEDED' AND (
+			p.internal_transaction_id IS NULL OR
+			coalesce((SELECT sum(e.amount) FROM entries e
+				WHERE e.transaction_id = p.internal_transaction_id
+				  AND e.account_id = p.merchant_wallet_id
+				  AND e.direction = 'credit'), 0) <> p.amount
+		)`},
+	// Non-SUCCEEDED payments never point to a ledger settlement transaction.
+	{"payment_non_succeeded_settled", `SELECT p.id::text, p.currency, 0, 1
+		FROM payments p
+		WHERE p.status <> 'SUCCEEDED' AND p.internal_transaction_id IS NOT NULL`},
+	// Payments stuck in PROCESSING beyond 15 minutes require operator/worker recovery.
+	{"stale_processing_payment", `SELECT p.id::text, p.currency, 900,
+		extract(epoch FROM now() - p.updated_at)::bigint
+		FROM payments p
+		WHERE p.status = 'PROCESSING' AND p.updated_at < now() - interval '15 minutes'`},
 }
 
 // snapshot is a read-only transaction that sees the database as it was when

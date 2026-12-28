@@ -286,6 +286,16 @@ See the complete [Neon Setup & Operations Guide](docs/neon-setup.md) for detaile
 
 ---
 
+## Payment Links & Hosted Checkout (Milestone 3)
+
+Paynest includes native **Payment Links**, lightweight Go server-rendered **Hosted Checkout** (`/pay/{public_id}` & `/checkout/{session_token}`), atomic **Paynest Wallet** checkout payments, a vendor-neutral **Payment Provider Adapter & Deterministic Sandbox** (`internal/provider/sandbox`), **inbound/outbound Webhooks**, **leader-elected expiration jobs**, and **SQL merchant analytics** (`GET /v1/analytics/payments`, `GET /v1/payments/report.csv`).
+
+- **Supported Checkout Currencies:** `INR`, `USD`, `EUR`, `GBP`, `JPY` (integer minor units everywhere; zero float arithmetic).
+- **Schema Extensions:** `wallet` migrations `000012`–`000013` (`payment_links`, `checkout_sessions`, `payments`, `payment_state_events`, `provider_attempts`, `INR` & `provider_clearing` ledger accounts) and `webhook` migration `000002` (`provider_webhook_events`).
+- **API & Architecture Docs:** [`docs/milestone-3/`](docs/milestone-3/architecture-audit.md) · [`api/openapi-milestone3.yaml`](api/openapi-milestone3.yaml) · [`api/payment-links.http`](api/payment-links.http)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):

@@ -12,13 +12,26 @@ import (
 	"github.com/fiston-user/payments/internal/platform/authn"
 	"github.com/fiston-user/payments/internal/platform/httpx"
 	"github.com/fiston-user/payments/internal/transfer/transferevents"
+	"github.com/fiston-user/payments/internal/wallet/walletevents"
 	"github.com/fiston-user/payments/internal/webhook/signature"
 	"github.com/fiston-user/payments/internal/webhook/webhookdb"
 	"github.com/google/uuid"
 )
 
 // EventTypes are the events an endpoint can subscribe to.
-var EventTypes = []string{transferevents.Completed, transferevents.Failed, transferevents.ReviewRequired}
+var EventTypes = []string{
+	transferevents.Completed,
+	transferevents.Failed,
+	transferevents.ReviewRequired,
+	walletevents.PaymentLinkCreated,
+	walletevents.PaymentLinkDeactivated,
+	walletevents.PaymentLinkExpired,
+	walletevents.PaymentCreated,
+	walletevents.PaymentSucceeded,
+	walletevents.PaymentFailed,
+	walletevents.PaymentExpired,
+	walletevents.PaymentCancelled,
+}
 
 var (
 	ErrEndpointNotFound = fmt.Errorf("webhook endpoint %w", apperr.ErrNotFound)

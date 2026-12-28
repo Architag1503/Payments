@@ -127,6 +127,9 @@ services:
       # Every fifteen seconds here, to watch it work. By default: daily, at 02:00 UTC.
       WALLET_RECONCILE_EVERY: 15s
       WALLET_TLS_DIR: /run/secrets/wallet_tls
+      WALLET_AUTH_URL: http://auth:8082
+      WALLET_PUBLIC_BASE_URL: http://localhost:8080
+      SANDBOX_PROVIDER_ENABLED: "true"
     secrets: [auth_public_key, wallet_tls]
     ports: ["8081:8081", "9081:9081", "9091:9091"] # gRPC and internal: mTLS
     depends_on:
@@ -245,12 +248,14 @@ services:
       WEBHOOK_NATS_URL: nats://nats:4222
       WEBHOOK_AUTH_PUBLIC_KEY_FILE: /run/secrets/auth_public_key
       WEBHOOK_RETRY_SCHEDULE: ${WEBHOOK_RETRY_SCHEDULE:-} # empty: the real one
+      SANDBOX_PROVIDER_ENABLED: "true"
     secrets: [auth_public_key]
     ports: ["8085:8085"]
     # For receivers on this machine, outside Docker: Linux needs this line.
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       webhook-migrate: {condition: service_completed_successfully}
+      wallet: {condition: service_healthy}
       transfer: {condition: service_healthy}
 
   webhook-migrate:

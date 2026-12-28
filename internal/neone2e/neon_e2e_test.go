@@ -69,11 +69,11 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 11},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 13},
 		{"auth", "AUTH_DATABASE_URL", "auth_app", 3},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
-		{"webhook", "WEBHOOK_DATABASE_URL", "webhook_app", 1},
+		{"webhook", "WEBHOOK_DATABASE_URL", "webhook_app", 2},
 	}
 
 	pools := make(map[string]*pgxpool.Pool, len(services))
@@ -164,7 +164,36 @@ func TestNeonIntegration(t *testing.T) {
 	defer walletDirect.Close(ctx)
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE entries", "UPDATE entries SET amount = amount + 1")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE transactions", "DELETE FROM transactions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE payment_state_events", "UPDATE payment_state_events SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE provider_attempts", "DELETE FROM provider_attempts")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
+
+	// Verify INR & provider_clearing system accounts plus Milestone 3 table schemas exist on Neon.
+	var sysCount int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM accounts
+		WHERE kind = 'system' AND (
+			(currency = 'INR' AND name IN ('settlement', 'holds', 'fx', 'fx_fees', 'provider_clearing'))
+			OR (name = 'provider_clearing' AND currency IN ('USD', 'EUR', 'GBP', 'JPY'))
+		)`).Scan(&sysCount); err != nil || sysCount != 9 {
+		t.Fatalf("wallet INR & provider_clearing system accounts = %d, want 9 (err=%v)", sysCount, err)
+	}
+	var m3Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('payment_links', 'checkout_sessions', 'payments', 'payment_state_events', 'provider_attempts')`,
+	).Scan(&m3Count); err != nil || m3Count != 5 {
+		t.Fatalf("wallet Milestone 3 tables = %d, want 5 (err=%v)", m3Count, err)
+	}
+	var whInCount int
+	if err := pools["webhook"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public' AND table_name = 'provider_webhook_events'`,
+	).Scan(&whInCount); err != nil || whInCount != 1 {
+		t.Fatalf("webhook provider_webhook_events table missing: %d err=%v", whInCount, err)
+	}
+	t.Log("[PASS] Milestone 3 Neon tables, INR & clearing accounts, and append-only grants verified")
 
 	// Real write, read, and cleanup through wallet pooled runtime connection.
 	walletPool := pools["wallet"]

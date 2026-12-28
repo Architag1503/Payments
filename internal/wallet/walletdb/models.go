@@ -188,6 +188,25 @@ type AccountBalance struct {
 	Balance   int64     `json:"balance"`
 }
 
+type CheckoutSession struct {
+	ID             uuid.UUID          `json:"id"`
+	PaymentLinkID  uuid.UUID          `json:"payment_link_id"`
+	MerchantID     uuid.UUID          `json:"merchant_id"`
+	TokenHash      string             `json:"token_hash"`
+	Status         string             `json:"status"`
+	CustomerID     *uuid.UUID         `json:"customer_id"`
+	CustomerEmail  string             `json:"customer_email"`
+	CustomerName   string             `json:"customer_name"`
+	SelectedMethod string             `json:"selected_method"`
+	Amount         int64              `json:"amount"`
+	Currency       string             `json:"currency"`
+	IdempotencyKey string             `json:"idempotency_key"`
+	ExpiresAt      time.Time          `json:"expires_at"`
+	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+}
+
 type Entry struct {
 	ID            int64          `json:"id"`
 	TransactionID uuid.UUID      `json:"transaction_id"`
@@ -258,6 +277,32 @@ type Outbox struct {
 	TraceContext propagation.MapCarrier `json:"trace_context"`
 }
 
+type Payment struct {
+	ID                    uuid.UUID              `json:"id"`
+	PaymentLinkID         uuid.UUID              `json:"payment_link_id"`
+	CheckoutSessionID     uuid.UUID              `json:"checkout_session_id"`
+	MerchantID            uuid.UUID              `json:"merchant_id"`
+	MerchantWalletID      uuid.UUID              `json:"merchant_wallet_id"`
+	CustomerID            *uuid.UUID             `json:"customer_id"`
+	PayerWalletID         *uuid.UUID             `json:"payer_wallet_id"`
+	Amount                int64                  `json:"amount"`
+	Currency              string                 `json:"currency"`
+	PaymentMethod         string                 `json:"payment_method"`
+	Provider              string                 `json:"provider"`
+	ProviderReference     string                 `json:"provider_reference"`
+	ProviderActionUrl     string                 `json:"provider_action_url"`
+	InternalTransactionID *uuid.UUID             `json:"internal_transaction_id"`
+	ReceiptAssetID        *uuid.UUID             `json:"receipt_asset_id"`
+	Status                string                 `json:"status"`
+	FailureCode           string                 `json:"failure_code"`
+	FailureReason         string                 `json:"failure_reason"`
+	IdempotencyKey        string                 `json:"idempotency_key"`
+	TraceContext          propagation.MapCarrier `json:"trace_context"`
+	CreatedAt             time.Time              `json:"created_at"`
+	UpdatedAt             time.Time              `json:"updated_at"`
+	SettledAt             pgtype.Timestamptz     `json:"settled_at"`
+}
+
 type PaymentAsset struct {
 	ID          uuid.UUID          `json:"id"`
 	OwnerID     uuid.UUID          `json:"owner_id"`
@@ -273,6 +318,54 @@ type PaymentAsset struct {
 	CreatedAt   time.Time          `json:"created_at"`
 	UploadedAt  pgtype.Timestamptz `json:"uploaded_at"`
 	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type PaymentLink struct {
+	ID               uuid.UUID          `json:"id"`
+	PublicID         string             `json:"public_id"`
+	MerchantID       uuid.UUID          `json:"merchant_id"`
+	MerchantWalletID uuid.UUID          `json:"merchant_wallet_id"`
+	Title            string             `json:"title"`
+	Description      string             `json:"description"`
+	Amount           int64              `json:"amount"`
+	Currency         string             `json:"currency"`
+	AllowedMethods   []string           `json:"allowed_methods"`
+	Reusable         bool               `json:"reusable"`
+	Status           string             `json:"status"`
+	CustomerEmail    string             `json:"customer_email"`
+	CustomerName     string             `json:"customer_name"`
+	Metadata         []byte             `json:"metadata"`
+	ExpiresAt        time.Time          `json:"expires_at"`
+	DeactivatedAt    pgtype.Timestamptz `json:"deactivated_at"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+type PaymentStateEvent struct {
+	ID        int64     `json:"id"`
+	PaymentID uuid.UUID `json:"payment_id"`
+	FromState string    `json:"from_state"`
+	ToState   string    `json:"to_state"`
+	ActorType string    `json:"actor_type"`
+	ActorID   string    `json:"actor_id"`
+	Reason    string    `json:"reason"`
+	Metadata  []byte    `json:"metadata"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ProviderAttempt struct {
+	ID                int64     `json:"id"`
+	PaymentID         uuid.UUID `json:"payment_id"`
+	Provider          string    `json:"provider"`
+	Operation         string    `json:"operation"`
+	AttemptNumber     int32     `json:"attempt_number"`
+	RequestReference  string    `json:"request_reference"`
+	ResponseReference string    `json:"response_reference"`
+	Status            string    `json:"status"`
+	ErrorCode         string    `json:"error_code"`
+	ErrorMessage      string    `json:"error_message"`
+	LatencyMs         int32     `json:"latency_ms"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type Transaction struct {

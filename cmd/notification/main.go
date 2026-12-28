@@ -177,11 +177,15 @@ func main() {
 	// One durable consumer on each stream we listen to. We don't create the
 	// streams: the services that publish to them do.
 	var consumers []jetstream.ConsumeContext
-	for stream, subject := range map[string]string{
-		transferevents.Stream: "transfer.events.>",
-		walletevents.Stream:   walletevents.Subject(walletevents.TransferCompleted),
+	for stream, subjects := range map[string][]string{
+		transferevents.Stream: {"transfer.events.>"},
+		walletevents.Stream: {
+			walletevents.Subject(walletevents.TransferCompleted),
+			walletevents.Subject(walletevents.PaymentSucceeded),
+			walletevents.Subject(walletevents.PaymentFailed),
+		},
 	} {
-		cc, err := notifier.Consume(ctx, js, stream, subject)
+		cc, err := notifier.Consume(ctx, js, stream, subjects...)
 		if err != nil {
 			logger.Error("consume", "err", err)
 			os.Exit(1)

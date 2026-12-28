@@ -64,6 +64,26 @@ func compose(evt events.Event) (Message, bool, error) {
 		m.UserID = t.To.OwnerID
 		m.Subject = "You received " + money(t.Amount, t.To.Currency)
 		m.Body = "It's in your wallet, ready to spend."
+	case walletevents.PaymentSucceeded:
+		var p walletevents.PaymentEvent
+		if err := json.Unmarshal(evt.Data, &p); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		m.UserID = p.MerchantID
+		m.Subject = "Payment received: " + money(p.Amount, p.Currency)
+		m.Body = "Payment " + p.PaymentID.String() + " succeeded via " + p.PaymentMethod + "."
+	case walletevents.PaymentFailed:
+		var p walletevents.PaymentEvent
+		if err := json.Unmarshal(evt.Data, &p); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		target := p.MerchantID
+		if p.CustomerID != nil {
+			target = *p.CustomerID
+		}
+		m.UserID = target
+		m.Subject = "Payment failed: " + money(p.Amount, p.Currency)
+		m.Body = "Payment " + p.PaymentID.String() + " failed (" + p.FailureCode + "): " + p.FailureReason
 	default:
 		return m, false, nil
 	}

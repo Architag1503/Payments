@@ -21,6 +21,16 @@ const (
 	DepositCompleted    = "wallet.deposit.completed.v1"
 	TransferCompleted   = "wallet.transfer.completed.v1"
 	ConversionCompleted = "wallet.conversion.completed.v1"
+
+	PaymentLinkCreated     = "wallet.payment_link.created.v1"
+	PaymentLinkDeactivated = "wallet.payment_link.deactivated.v1"
+	PaymentLinkExpired     = "wallet.payment_link.expired.v1"
+
+	PaymentCreated   = "wallet.payment.created.v1"
+	PaymentSucceeded = "wallet.payment.succeeded.v1"
+	PaymentFailed    = "wallet.payment.failed.v1"
+	PaymentExpired   = "wallet.payment.expired.v1"
+	PaymentCancelled = "wallet.payment.cancelled.v1"
 )
 
 // Subject is the subject events of type t are published on, like
@@ -84,4 +94,33 @@ type Conversion struct {
 	Fee           int64     `json:"fee"`    // on top, in From's currency
 	Bought        int64     `json:"bought"` // minor units of To's currency
 	Rate          fx.Rate   `json:"rate"`
+}
+
+// PaymentLinkEvent is emitted on payment link lifecycle transitions.
+type PaymentLinkEvent struct {
+	PaymentLinkID uuid.UUID `json:"payment_link_id"`
+	PublicID      string    `json:"public_id"`
+	MerchantID    uuid.UUID `json:"merchant_id"`
+	Amount        int64     `json:"amount"`
+	Currency      string    `json:"currency"`
+	Status        string    `json:"status"`
+}
+
+// PaymentEvent is emitted on checkout payment lifecycle transitions and consumed
+// by webhook fan-out and notifications.
+type PaymentEvent struct {
+	PaymentID             uuid.UUID  `json:"payment_id"`
+	PaymentLinkID         uuid.UUID  `json:"payment_link_id"`
+	CheckoutSessionID     uuid.UUID  `json:"checkout_session_id"`
+	MerchantID            uuid.UUID  `json:"merchant_id"`
+	CustomerID            *uuid.UUID `json:"customer_id,omitempty"`
+	InternalTransactionID *uuid.UUID `json:"internal_transaction_id,omitempty"`
+	Amount                int64      `json:"amount"`
+	Currency              string     `json:"currency"`
+	PaymentMethod         string     `json:"payment_method"`
+	Provider              string     `json:"provider"`
+	ProviderReference     string     `json:"provider_reference,omitempty"`
+	Status                string     `json:"status"`
+	FailureCode           string     `json:"failure_code,omitempty"`
+	FailureReason         string     `json:"failure_reason,omitempty"`
 }

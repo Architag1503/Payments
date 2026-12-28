@@ -1,0 +1,216 @@
+openapi: 3.1.0
+info:
+  title: Paynest Milestone 3 — Payment Links & Hosted Checkout API
+  version: 1.0.0
+  description: Production APIs for Payment Links, Hosted Checkout Sessions, Atomic Wallet Checkout, External Provider Adapters, Webhooks, and Reporting.
+servers:
+  - url: http://localhost:8080
+    description: Local Gateway Edge
+security:
+  - bearerAuth: []
+paths:
+  /v1/payment-links:
+    post:
+      summary: Create Payment Link
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 255 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, currency]
+              properties:
+                amount: { type: integer, format: int64, minimum: 50 }
+                currency: { type: string, enum: [INR, USD, EUR, GBP, JPY] }
+                title: { type: string, maxLength: 120 }
+                description: { type: string, maxLength: 500 }
+                wallet_id: { type: string, format: uuid }
+                allowed_methods:
+                  type: array
+                  items: { type: string, enum: [paynest_wallet, sandbox_card, sandbox_upi] }
+                reusable: { type: boolean, default: false }
+                customer_email: { type: string, format: email }
+                customer_name: { type: string, maxLength: 120 }
+                metadata:
+                  type: object
+                  additionalProperties: { type: string }
+                expires_at: { type: string, format: date-time }
+      responses:
+        "201": { description: Payment link created }
+        "422": { description: Validation or business rule error }
+    get:
+      summary: List Merchant Payment Links
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [active, completed, expired, deactivated] }
+        - in: query
+          name: currency
+          schema: { type: string }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: Paginated payment links }
+  /v1/payment-links/{id}:
+    get:
+      summary: Retrieve Payment Link
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Payment link detail }
+        "404": { description: Not found }
+    patch:
+      summary: Update Payment Link Metadata
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Updated payment link }
+  /v1/payment-links/{id}/deactivate:
+    post:
+      summary: Deactivate Payment Link
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Deactivated link }
+  /v1/checkout/sessions:
+    post:
+      summary: Create Checkout Session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payment_link_public_id: { type: string }
+                payment_link_id: { type: string, format: uuid }
+                customer_email: { type: string, format: email }
+                customer_name: { type: string }
+      responses:
+        "201": { description: Session created with one-time session_token and checkout_url }
+  /v1/checkout/sessions/{id}/pay:
+    post:
+      summary: Pay Checkout Session
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_method]
+              properties:
+                payment_method: { type: string, enum: [paynest_wallet, sandbox_card, sandbox_upi] }
+                wallet_id: { type: string, format: uuid }
+                scenario: { type: string, enum: [success, fail, pending, timeout] }
+      responses:
+        "200": { description: Payment settled atomically }
+        "202": { description: Pending customer action or webhook }
+        "401": { description: Bearer JWT required for paynest_wallet }
+        "422": { description: Insufficient funds, frozen wallet, currency mismatch, or rule error }
+  /v1/payments:
+    get:
+      summary: List & Filter Merchant Payments
+      responses:
+        "200": { description: Filtered paginated payments }
+  /v1/payments/report.csv:
+    get:
+      summary: Export Merchant Payments CSV
+      responses:
+        "200": { description: Formula-safe CSV stream }
+  /v1/payments/{id}:
+    get:
+      summary: Get Payment Detail + Audit Trail + Provider Attempts
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Detailed payment record }
+  /v1/payments/{id}/receipt:
+    get:
+      summary: Retrieve Settled Payment Receipt & Private Storage Link
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Receipt JSON + optional presigned Neon S3 URL }
+  /v1/payments/{id}/verify:
+    post:
+      summary: Server-Side Verify External Provider Payment
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Updated payment status }
+  /v1/analytics/payments:
+    get:
+      summary: Merchant Financial Summary & Breakdown
+      responses:
+        "200": { description: SQL aggregated payment analytics }
+  /v1/webhooks/providers/{provider}:
+    post:
+      summary: Receive Signed Provider Webhook
+      security: []
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema: { type: string }
+      responses:
+        "202": { description: Verified and persisted for async processing }
+        "200": { description: Duplicate webhook event acknowledged }
+        "401": { description: Invalid signature or expired timestamp }
+  /v1/webhooks/provider-events:
+    get:
+      summary: Inspect Inbound Provider Webhook Events (Reviewer Role)
+      responses:
+        "200": { description: Recent inbound provider webhook events }
+  /v1/webhooks/provider-events/{id}/replay:
+    post:
+      summary: Replay Dead-Letter / Failed Inbound Provider Event (Reviewer Role)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "202": { description: Event queued for reprocessing }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

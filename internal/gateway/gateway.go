@@ -36,6 +36,7 @@ type Config struct {
 const (
 	authTimeout     = 5 * time.Second
 	walletTimeout   = 3 * time.Second
+	checkoutTimeout = 10 * time.Second
 	transferTimeout = 3 * time.Second
 	webhookTimeout  = 3 * time.Second
 	reportTimeout   = time.Minute // a year of entries
@@ -75,13 +76,40 @@ func New(cfg Config) http.Handler {
 	mux.Handle("/v1/assets", private(reportTimeout, walletProxy))
 	mux.Handle("/v1/assets/", private(reportTimeout, walletProxy))
 
+	// Milestone 3: Payment Links, Hosted Checkout & Reporting.
+	mux.Handle("POST /v1/payment-links", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/payment-links", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payment-links/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("PATCH /v1/payment-links/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/payment-links/{id}/deactivate", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payment-links/{id}/payments", private(walletTimeout, walletProxy))
+
+	mux.Handle("POST /v1/checkout/sessions", public(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/checkout/sessions/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/checkout/tokens/{token}", public(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/checkout/sessions/{id}/pay", public(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/checkout/tokens/{token}/pay", public(checkoutTimeout, walletProxy))
+
+	mux.Handle("GET /v1/payments", private(reportTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/report.csv", private(reportTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/receipt", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/payments/{id}/verify", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/analytics/payments", private(reportTimeout, walletProxy))
+
+	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
+	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
+
 	// Transfers are sagas now: the transfer service runs them.
 	transfers := newProxy(cfg.Transfers)
 	mux.Handle("POST /v1/transfers", private(transferTimeout, transfers))
 	mux.Handle("GET /v1/transfers/{id}", private(transferTimeout, transfers))
 
-	// Webhook endpoints and their deliveries: the webhook service checks the rest.
-	mux.Handle("/v1/webhooks/", private(webhookTimeout, newProxy(cfg.Webhooks)))
+	// Inbound provider webhooks (authenticated strictly via cryptographic signature)
+	// and merchant webhook endpoints / deliveries.
+	webhookProxy := newProxy(cfg.Webhooks)
+	mux.Handle("POST /v1/webhooks/providers/{provider}", public(webhookTimeout, webhookProxy))
+	mux.Handle("/v1/webhooks/", private(webhookTimeout, webhookProxy))
 	mux.HandleFunc("/", httpx.NotFound)
 
 	// Observe goes first. We face the internet, so a client's trace context
@@ -106,7 +134,11 @@ func secureHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		if strings.HasPrefix(r.URL.Path, "/checkout/") || strings.HasPrefix(r.URL.Path, "/pay/") {
+			h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		} else {
+			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		}
 		h.Set("Referrer-Policy", "no-referrer")
 		// Browsers only heed it over HTTPS, which our load balancer serves.
 		h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")

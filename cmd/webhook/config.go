@@ -13,17 +13,19 @@ import (
 
 // Config is everything the webhook service reads from its environment.
 type Config struct {
-	Env             string // development or production
-	HTTPAddr        string
-	ShutdownTimeout time.Duration
-	DrainDelay      time.Duration // how long readiness fails before we stop
-	LogLevel        slog.Level
-	LogFormat       string
-	DB              postgres.ServiceDSNs
-	DBPool          postgres.Config
-	NATSURL         string
-	PublicKeyFile   string
-	RetrySchedule   []time.Duration // the wait before each retry
+	Env                  string // development or production
+	HTTPAddr             string
+	ShutdownTimeout      time.Duration
+	DrainDelay           time.Duration // how long readiness fails before we stop
+	LogLevel             slog.Level
+	LogFormat            string
+	DB                   postgres.ServiceDSNs
+	DBPool               postgres.Config
+	NATSURL              string
+	PublicKeyFile        string
+	RetrySchedule        []time.Duration // the wait before each retry
+	SandboxEnabled       bool
+	SandboxWebhookSecret string
 }
 
 // loadConfig reads the configuration. Everything has a sensible default except
@@ -40,16 +42,17 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 	}
 
 	c := Config{
-		Env:             env.OneOf("APP_ENV", "development", "development", "production"),
-		HTTPAddr:        env.String("WEBHOOK_HTTP_ADDR", ":8085"),
-		ShutdownTimeout: env.Duration("WEBHOOK_SHUTDOWN_TIMEOUT", 10*time.Second),
-		DrainDelay:      env.Duration("WEBHOOK_DRAIN_DELAY", 0),
-		LogLevel:        config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
-		DB:              dsns,
-		DBPool:          postgres.LoadPoolConfig(env, "WEBHOOK_", dsns.Provider, dsns.RuntimeURL, 10),
-		NATSURL:         env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
-		PublicKeyFile:   publicKeyFile,
-		RetrySchedule:   config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
+		Env:                  env.OneOf("APP_ENV", "development", "development", "production"),
+		HTTPAddr:             env.String("WEBHOOK_HTTP_ADDR", ":8085"),
+		ShutdownTimeout:      env.Duration("WEBHOOK_SHUTDOWN_TIMEOUT", 10*time.Second),
+		DrainDelay:           env.Duration("WEBHOOK_DRAIN_DELAY", 0),
+		LogLevel:             config.Parse(env, "LOG_LEVEL", slog.LevelInfo, logging.ParseLevel),
+		DB:                   dsns,
+		DBPool:               postgres.LoadPoolConfig(env, "WEBHOOK_", dsns.Provider, dsns.RuntimeURL, 10),
+		NATSURL:              env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
+		PublicKeyFile:        publicKeyFile,
+		RetrySchedule:        config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
+		SandboxWebhookSecret: env.String("SANDBOX_WEBHOOK_SECRET", ""),
 	}
 
 	// Text logs for humans in development, JSON for log collectors in production.
@@ -58,6 +61,12 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		format = "json"
 	}
 	c.LogFormat = env.OneOf("LOG_FORMAT", format, "text", "json")
+
+	defaultSandbox := "true"
+	if c.Env == "production" {
+		defaultSandbox = "false"
+	}
+	c.SandboxEnabled = env.OneOf("SANDBOX_PROVIDER_ENABLED", defaultSandbox, "true", "false") == "true"
 
 	return c, env.Err()
 }
