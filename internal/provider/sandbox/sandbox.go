@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fiston-user/payments/internal/provider"
@@ -64,10 +65,11 @@ type Config struct {
 	Environment       string        // defaults to provider.EnvironmentSandbox
 	Priority          int           // defaults to 1
 	CapacityPerMinute int           // defaults to 1000
-	SupportsRefunds   bool
-	SupportsCapture   bool
-	SupportsRecurring bool
-	Disabled          bool
+	SupportsRefunds       bool
+	SupportsCapture       bool
+	SupportsAuthorization bool
+	SupportsRecurring     bool
+	Disabled              bool
 }
 
 type paymentState struct {
@@ -90,6 +92,7 @@ type Provider struct {
 	mu       sync.RWMutex
 	payments map[string]paymentState
 	scripted []ScriptedOutcome
+	calls    atomic.Int64
 }
 
 // New returns a deterministic Sandbox PaymentProvider.
@@ -139,21 +142,23 @@ func New(cfg Config) *Provider {
 	if capPM <= 0 {
 		capPM = 1000
 	}
+	authz := cfg.SupportsAuthorization || cfg.SupportsCapture || name != ""
 	caps := provider.ProviderCapabilities{
-		ProviderCode:        name,
-		DisplayName:         display,
-		SupportedCurrencies: slices.Clone(currencies),
-		SupportedMethods:    slices.Clone(methods),
-		SupportedRegions:    slices.Clone(regions),
-		MinAmount:           minAmt,
-		MaxAmount:           maxAmt,
-		Environment:         env,
-		SupportsRefunds:     cfg.SupportsRefunds,
-		SupportsCapture:     cfg.SupportsCapture,
-		SupportsRecurring:   cfg.SupportsRecurring,
-		Enabled:             !cfg.Disabled,
-		Priority:            priority,
-		CapacityPerMinute:   capPM,
+		ProviderCode:          name,
+		DisplayName:           display,
+		SupportedCurrencies:   slices.Clone(currencies),
+		SupportedMethods:      slices.Clone(methods),
+		SupportedRegions:      slices.Clone(regions),
+		MinAmount:             minAmt,
+		MaxAmount:             maxAmt,
+		Environment:           env,
+		SupportsRefunds:       cfg.SupportsRefunds,
+		SupportsCapture:       cfg.SupportsCapture,
+		SupportsAuthorization: authz,
+		SupportsRecurring:     cfg.SupportsRecurring,
+		Enabled:               !cfg.Disabled,
+		Priority:              priority,
+		CapacityPerMinute:     capPM,
 	}
 	return &Provider{
 		name:         name,
@@ -186,6 +191,9 @@ func (p *Provider) SupportedCurrencies() []string {
 // WebhookSecret returns the active signing secret used for sandbox webhook signatures.
 func (p *Provider) WebhookSecret() string { return p.secret }
 
+// Calls returns the total number of CreateCheckoutSession invocations received.
+func (p *Provider) Calls() int { return int(p.calls.Load()) }
+
 // EnqueueOutcomes pushes deterministic scripted outcomes for subsequent CreateCheckoutSession
 // calls on this provider instance (useful for automated failover, circuit-breaker, and recovery tests).
 func (p *Provider) EnqueueOutcomes(outcomes ...ScriptedOutcome) {
@@ -207,6 +215,7 @@ func (p *Provider) popScripted() (ScriptedOutcome, bool) {
 
 // CreateCheckoutSession deterministically simulates creating an external payment attempt.
 func (p *Provider) CreateCheckoutSession(ctx context.Context, req provider.CreateCheckoutRequest) (provider.CheckoutResult, error) {
+	p.calls.Add(1)
 	scripted, hasScripted := p.popScripted()
 
 	scenario := normalizeScenario(req.Scenario)

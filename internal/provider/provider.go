@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -231,6 +233,7 @@ type ProviderCapabilities struct {
 	Environment             string         `json:"environment"` // "sandbox" | "production"
 	SupportsRefunds         bool           `json:"supports_refunds"`
 	SupportsCapture         bool           `json:"supports_capture"`
+	SupportsAuthorization   bool           `json:"supports_authorization"`
 	SupportsRecurring       bool           `json:"supports_recurring"`
 	Restrictions            map[string]any `json:"restrictions,omitempty"`
 	Enabled                 bool           `json:"enabled"`
@@ -380,6 +383,8 @@ type MerchantAccountConfig struct {
 	ExternalAccountRef string
 	Status             string // active, disabled, suspended
 	Environment        string
+	WeightOverride     *int
+	PriorityOverride   *int
 }
 
 // PaymentProvider is implemented by each payment gateway / PSP adapter.
@@ -437,6 +442,16 @@ func (r *Registry) RegisterStrict(p PaymentProvider) error {
 	if err != nil {
 		return fmt.Errorf("provider %s capabilities: %w", name, err)
 	}
+	env := strings.ToLower(strings.TrimSpace(caps.Environment))
+	if env != "" && env != EnvironmentSandbox && env != EnvironmentProduction {
+		return fmt.Errorf("provider %s: invalid environment %q", name, caps.Environment)
+	}
+	if caps.MinAmount < 0 || (caps.MaxAmount > 0 && caps.MaxAmount < caps.MinAmount) {
+		return fmt.Errorf("provider %s: invalid amount range [%d, %d]", name, caps.MinAmount, caps.MaxAmount)
+	}
+	if len(caps.SupportedCurrencies) == 0 || len(caps.SupportedMethods) == 0 {
+		return fmt.Errorf("provider %s: supported_currencies and supported_methods are required", name)
+	}
 	priority := caps.Priority
 	if priority <= 0 {
 		priority = 100
@@ -476,6 +491,9 @@ func (r *Registry) SetEnabled(providerCode string, enabled bool) error {
 		return ErrProviderNotFound
 	}
 	ent.enabled = enabled
+	if ent.override != nil {
+		ent.override.Enabled = enabled
+	}
 	return nil
 }
 
@@ -575,6 +593,10 @@ func (r *Registry) entryCapabilities(ctx context.Context, ent *providerEntry) (P
 	defer r.mu.RUnlock()
 	if ent.override != nil {
 		ov := *ent.override
+		ov.Enabled = ent.enabled
+		if ent.priority > 0 {
+			ov.Priority = ent.priority
+		}
 		if len(ov.SupportedCurrencies) == 0 {
 			ov.SupportedCurrencies = base.SupportedCurrencies
 		}
@@ -813,12 +835,21 @@ func ExecuteWithPolicy[T any](
 		if !IsRetryable(err) || attempt == policy.MaxAttempts {
 			break
 		}
-		wait := policy.BaseBackoff * time.Duration(attempt)
+		shift := min(attempt-1, 10)
+		wait := policy.BaseBackoff * time.Duration(1<<shift)
+		if wait > 0 {
+			jitter := time.Duration(rand.Int64N(int64(wait/4) + 1))
+			wait += jitter
+		}
 		if retryAfter > wait {
 			wait = retryAfter
 		}
 		if wait > policy.MaxBackoff {
-			wait = policy.MaxBackoff
+			if retryAfter > 0 && retryAfter <= 5*time.Second {
+				wait = retryAfter
+			} else {
+				wait = policy.MaxBackoff
+			}
 		}
 		if wait > 0 {
 			timer := time.NewTimer(wait)
@@ -831,4 +862,24 @@ func ExecuteWithPolicy[T any](
 		}
 	}
 	return zero, lastErr
+}
+
+var (
+	reBearerSecret = regexp.MustCompile(`(?i)(Bearer\s+)[A-Za-z0-9._\-+/=]+`)
+	reKVSecret     = regexp.MustCompile(`(?i)((?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*)[^\s,;]+`)
+	rePrefixedKey  = regexp.MustCompile(`\b(?:whsec|sk_live|sk_test|rk_live|rk_test)_[A-Za-z0-9+/=_-]{6,}`)
+)
+
+// RedactSensitive strips credential-like patterns before persisting or returning error strings.
+func RedactSensitive(msg string) string {
+	if msg == "" {
+		return ""
+	}
+	out := reBearerSecret.ReplaceAllString(msg, "${1}[REDACTED]")
+	out = reKVSecret.ReplaceAllString(out, "${1}[REDACTED]")
+	out = rePrefixedKey.ReplaceAllString(out, "[REDACTED_KEY]")
+	if len(out) > 512 {
+		out = out[:512]
+	}
+	return out
 }

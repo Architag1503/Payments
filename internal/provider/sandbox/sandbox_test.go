@@ -181,3 +181,59 @@ func TestProviderCapabilitiesRegistryAndOutcomeClassification(t *testing.T) {
 		t.Fatalf("expected VerifyPayment to discover SUCCEEDED after ambiguous timeout, got %+v err=%v", st, err)
 	}
 }
+
+func TestExponentialBackoffRetryAfterAndRedaction(t *testing.T) {
+	p := sandbox.New(sandbox.Config{Name: "sandbox_rl"})
+	p.EnqueueOutcomes(
+		sandbox.ScriptedOutcome{Scenario: sandbox.ScenarioRateLimited, RetryAfter: 35 * time.Millisecond},
+		sandbox.ScriptedOutcome{Scenario: sandbox.ScenarioSuccess},
+	)
+
+	start := time.Now()
+	var attempts []provider.AttemptRecord
+	res, err := provider.ExecuteWithPolicy(
+		t.Context(),
+		provider.Policy{Timeout: time.Second, MaxAttempts: 3, BaseBackoff: 5 * time.Millisecond, MaxBackoff: 200 * time.Millisecond},
+		func(r provider.AttemptRecord) { attempts = append(attempts, r) },
+		func(r provider.CheckoutResult) (string, string) { return r.ProviderReference, "succeeded" },
+		func(ctx context.Context) (provider.CheckoutResult, error) {
+			return p.CreateCheckoutSession(ctx, provider.CreateCheckoutRequest{
+				PaymentID: uuid.New(), Amount: 1000, Currency: "INR", PaymentMethod: "card",
+			})
+		},
+	)
+	elapsed := time.Since(start)
+	if err != nil || res.Status != provider.StatusSucceeded || len(attempts) != 2 {
+		t.Fatalf("expected retry recovery after 429, got res=%+v err=%v attempts=%d", res, err, len(attempts))
+	}
+	if elapsed < 30*time.Millisecond {
+		t.Fatalf("expected Retry-After delay >= 30ms, got %s", elapsed)
+	}
+
+	raw := "upstream rejected Bearer secret.jwt.token and api_key=sk_test_1234567890"
+	clean := provider.RedactSensitive(raw)
+	if clean == raw || len(clean) == 0 {
+		t.Fatalf("RedactSensitive failed: %q", clean)
+	}
+
+	reg := provider.NewRegistry()
+	names := sandbox.RegisterConfigured(reg, sandbox.MultiProviderOptions{MultiProvider: true})
+	if len(names) != 4 {
+		t.Fatalf("expected 4 configured sandboxes (a,b,c,primary), got %v", names)
+	}
+	// Verify SetEnabled overrides ApplyCapabilityOverride cleanly.
+	capsA, err := reg.CapabilitiesFor(t.Context(), "sandbox_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.ApplyCapabilityOverride("sandbox_a", capsA); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.SetEnabled("sandbox_a", false); err != nil {
+		t.Fatal(err)
+	}
+	updatedA, err := reg.CapabilitiesFor(t.Context(), "sandbox_a")
+	if err != nil || updatedA.Enabled {
+		t.Fatalf("expected sandbox_a Enabled=false after SetEnabled(false) with override, got %+v err=%v", updatedA, err)
+	}
+}
