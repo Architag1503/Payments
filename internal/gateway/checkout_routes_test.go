@@ -52,11 +52,17 @@ func TestMilestone3GatewayRoutesAndSecurityHeaders(t *testing.T) {
 		Logger:    slog.New(slog.DiscardHandler),
 	})
 
-	// 1. Authenticated merchant routes reject unauthenticated callers with 401 and forward valid JWT.
+	// 1. Authenticated merchant & routing routes reject unauthenticated callers with 401 and forward valid JWT.
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPost, "/v1/payment-links"},
 		{http.MethodGet, "/v1/analytics/payments"},
 		{http.MethodGet, "/v1/payments/report.csv"},
+		{http.MethodGet, "/v1/providers"},
+		{http.MethodGet, "/v1/providers/sandbox_a/health"},
+		{http.MethodPost, "/v1/routing/policies"},
+		{http.MethodGet, "/v1/routing/decisions"},
+		{http.MethodGet, "/v1/routing/analytics"},
+		{http.MethodGet, "/v1/payments/" + uuid.NewString() + "/routing"},
 	} {
 		rr := httptest.NewRecorder()
 		gw.ServeHTTP(rr, httptest.NewRequest(tc.method, tc.path, nil))

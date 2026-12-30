@@ -69,8 +69,8 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 13},
-		{"auth", "AUTH_DATABASE_URL", "auth_app", 3},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 14},
+		{"auth", "AUTH_DATABASE_URL", "auth_app", 4},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
 		{"webhook", "WEBHOOK_DATABASE_URL", "webhook_app", 2},
@@ -166,6 +166,11 @@ func TestNeonIntegration(t *testing.T) {
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE transactions", "DELETE FROM transactions")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE payment_state_events", "UPDATE payment_state_events SET reason = 'x'")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE provider_attempts", "DELETE FROM provider_attempts")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE routing_decisions", "UPDATE routing_decisions SET selection_reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE routing_decisions", "DELETE FROM routing_decisions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE routing_policy_versions", "UPDATE routing_policy_versions SET change_reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE circuit_breaker_events", "DELETE FROM circuit_breaker_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE audit_log", "UPDATE audit_log SET action = 'x'")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
 
 	// Verify INR & provider_clearing system accounts plus Milestone 3 table schemas exist on Neon.
@@ -185,6 +190,14 @@ func TestNeonIntegration(t *testing.T) {
 		  AND table_name IN ('payment_links', 'checkout_sessions', 'payments', 'payment_state_events', 'provider_attempts')`,
 	).Scan(&m3Count); err != nil || m3Count != 5 {
 		t.Fatalf("wallet Milestone 3 tables = %d, want 5 (err=%v)", m3Count, err)
+	}
+	var m4Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('providers', 'provider_accounts', 'provider_fee_schedules', 'routing_policies', 'routing_policy_versions', 'routing_decisions', 'provider_circuit_states', 'circuit_breaker_events', 'provider_health_snapshots', 'audit_log')`,
+	).Scan(&m4Count); err != nil || m4Count != 10 {
+		t.Fatalf("wallet Milestone 4 tables = %d, want 10 (err=%v)", m4Count, err)
 	}
 	var whInCount int
 	if err := pools["webhook"].QueryRow(ctx, `
