@@ -197,6 +197,14 @@ func (e *Engine) Evaluate(_ context.Context, in EvaluationInput) (Decision, erro
 			"capacity_per_minute":  c.Capabilities.CapacityPerMinute,
 		}
 
+		if len(req.AllowedProviders) > 0 && !inSliceFold(req.AllowedProviders, code) {
+			ineligibleRecords = append(ineligibleRecords, IneligibleRecord{
+				ProviderCode: code,
+				Code:         "provider_not_authorized_for_mandate",
+				Reason:       "excluded because authorization is bound to a specific provider",
+			})
+			continue
+		}
 		if inSliceFold(req.ExcludeProviders, code) {
 			ineligibleRecords = append(ineligibleRecords, IneligibleRecord{
 				ProviderCode: code,

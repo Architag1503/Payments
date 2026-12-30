@@ -26,11 +26,35 @@ const (
 	PaymentLinkDeactivated = "wallet.payment_link.deactivated.v1"
 	PaymentLinkExpired     = "wallet.payment_link.expired.v1"
 
-	PaymentCreated   = "wallet.payment.created.v1"
-	PaymentSucceeded = "wallet.payment.succeeded.v1"
-	PaymentFailed    = "wallet.payment.failed.v1"
-	PaymentExpired   = "wallet.payment.expired.v1"
-	PaymentCancelled = "wallet.payment.cancelled.v1"
+	PaymentCreated        = "wallet.payment.created.v1"
+	PaymentSucceeded      = "wallet.payment.succeeded.v1"
+	PaymentFailed         = "wallet.payment.failed.v1"
+	PaymentExpired        = "wallet.payment.expired.v1"
+	PaymentCancelled      = "wallet.payment.cancelled.v1"
+	PaymentRetryScheduled = "wallet.payment.retry_scheduled.v1"
+	PaymentRecovered      = "wallet.payment.recovered.v1"
+
+	SubscriptionCreated     = "wallet.subscription.created.v1"
+	SubscriptionActivated   = "wallet.subscription.activated.v1"
+	SubscriptionTrialStart  = "wallet.subscription.trial_started.v1"
+	SubscriptionTrialEnding = "wallet.subscription.trial_ending.v1"
+	SubscriptionRenewed     = "wallet.subscription.renewed.v1"
+	SubscriptionPastDue     = "wallet.subscription.past_due.v1"
+	SubscriptionPaused      = "wallet.subscription.paused.v1"
+	SubscriptionResumed     = "wallet.subscription.resumed.v1"
+	SubscriptionCancelled   = "wallet.subscription.cancelled.v1"
+	SubscriptionExpired     = "wallet.subscription.expired.v1"
+	SubscriptionUnpaid      = "wallet.subscription.unpaid.v1"
+	SubscriptionPlanChanged = "wallet.subscription.plan_changed.v1"
+
+	InvoiceCreated       = "wallet.invoice.created.v1"
+	InvoiceFinalized     = "wallet.invoice.finalized.v1"
+	InvoicePaid          = "wallet.invoice.paid.v1"
+	InvoicePaymentFailed = "wallet.invoice.payment_failed.v1"
+	InvoiceVoided        = "wallet.invoice.voided.v1"
+
+	BillingCycleCreated   = "wallet.billing_cycle.created.v1"
+	BillingCycleCompleted = "wallet.billing_cycle.completed.v1"
 )
 
 // Subject is the subject events of type t are published on, like
@@ -123,4 +147,51 @@ type PaymentEvent struct {
 	Status                string     `json:"status"`
 	FailureCode           string     `json:"failure_code,omitempty"`
 	FailureReason         string     `json:"failure_reason,omitempty"`
+}
+
+// SubscriptionEvent is emitted on subscription lifecycle transitions, renewals, and dunning actions.
+type SubscriptionEvent struct {
+	SubscriptionID   uuid.UUID  `json:"subscription_id"`
+	MerchantID       uuid.UUID  `json:"merchant_id"`
+	CustomerID       uuid.UUID  `json:"customer_id"`
+	PlanID           uuid.UUID  `json:"plan_id"`
+	InvoiceID        *uuid.UUID `json:"invoice_id,omitempty"`
+	BillingCycleID   *uuid.UUID `json:"billing_cycle_id,omitempty"`
+	PaymentID        *uuid.UUID `json:"payment_id,omitempty"`
+	Status           string     `json:"status"`
+	AmountMinor      int64      `json:"amount_minor,omitempty"`
+	Currency         string     `json:"currency,omitempty"`
+	AttemptNumber    int        `json:"attempt_number,omitempty"`
+	NextRetryAt      *time.Time `json:"next_retry_at,omitempty"`
+	CurrentPeriodEnd *time.Time `json:"current_period_end,omitempty"`
+	FailureCode      string     `json:"failure_code,omitempty"`
+	FailureReason    string     `json:"failure_reason,omitempty"`
+	CorrelationID    string     `json:"correlation_id,omitempty"`
+}
+
+// InvoiceEvent is emitted on invoice lifecycle transitions.
+type InvoiceEvent struct {
+	InvoiceID      uuid.UUID  `json:"invoice_id"`
+	InvoiceNumber  string     `json:"invoice_number"`
+	SubscriptionID uuid.UUID  `json:"subscription_id"`
+	BillingCycleID uuid.UUID  `json:"billing_cycle_id"`
+	MerchantID     uuid.UUID  `json:"merchant_id"`
+	CustomerID     uuid.UUID  `json:"customer_id"`
+	Status         string     `json:"status"`
+	TotalMinor     int64      `json:"total_minor"`
+	AmountDueMinor int64      `json:"amount_due_minor"`
+	Currency       string     `json:"currency"`
+	FailureCode    string     `json:"failure_code,omitempty"`
+	FailureReason  string     `json:"failure_reason,omitempty"`
+}
+
+// BillingCycleEvent is emitted when canonical billing cycles are created or finalized.
+type BillingCycleEvent struct {
+	BillingCycleID uuid.UUID  `json:"billing_cycle_id"`
+	SubscriptionID uuid.UUID  `json:"subscription_id"`
+	MerchantID     uuid.UUID  `json:"merchant_id"`
+	BillingType    string     `json:"billing_type"`
+	Status         string     `json:"status"`
+	InvoiceID      *uuid.UUID `json:"invoice_id,omitempty"`
+	PaymentID      *uuid.UUID `json:"payment_id,omitempty"`
 }
