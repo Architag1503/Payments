@@ -36,11 +36,18 @@ type Config struct {
 	PublicBaseURL        string
 	CheckoutSessionTTL   time.Duration
 	StalePaymentTimeout  time.Duration
-	ExpireEvery          time.Duration
-	SandboxEnabled       bool
-	SandboxWebhookSecret string
-	AuthURL              string
-	CheckoutCSRFKey      string
+	ExpireEvery                  time.Duration
+	SandboxEnabled               bool
+	SandboxMultiEnabled          bool
+	SandboxWebhookSecret         string
+	SandboxAWebhookSecret        string
+	SandboxBWebhookSecret        string
+	SandboxCWebhookSecret        string
+	RoutingAllowMerchantPolicies bool
+	RoutingSnapshotEvery         time.Duration
+	RoutingWindowLabel           string
+	AuthURL                      string
+	CheckoutCSRFKey              string
 }
 
 // loadConfig reads the configuration. Everything has a sensible default except
@@ -79,10 +86,15 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		PublicBaseURL:        env.String("WALLET_PUBLIC_BASE_URL", "http://localhost:8080"),
 		CheckoutSessionTTL:   env.Duration("WALLET_CHECKOUT_SESSION_TTL", 30*time.Minute),
 		StalePaymentTimeout:  env.Duration("WALLET_STALE_PAYMENT_TIMEOUT", 15*time.Minute),
-		ExpireEvery:          env.Duration("WALLET_CHECKOUT_EXPIRE_EVERY", time.Minute),
-		SandboxWebhookSecret: env.String("SANDBOX_WEBHOOK_SECRET", ""),
-		AuthURL:              env.String("WALLET_AUTH_URL", ""),
-		CheckoutCSRFKey:      env.String("WALLET_CHECKOUT_CSRF_KEY", ""),
+		ExpireEvery:           env.Duration("WALLET_CHECKOUT_EXPIRE_EVERY", time.Minute),
+		SandboxWebhookSecret:  env.String("SANDBOX_WEBHOOK_SECRET", ""),
+		SandboxAWebhookSecret: env.String("SANDBOX_A_WEBHOOK_SECRET", ""),
+		SandboxBWebhookSecret: env.String("SANDBOX_B_WEBHOOK_SECRET", ""),
+		SandboxCWebhookSecret: env.String("SANDBOX_C_WEBHOOK_SECRET", ""),
+		RoutingSnapshotEvery:  env.Duration("WALLET_ROUTING_SNAPSHOT_EVERY", time.Minute),
+		RoutingWindowLabel:    env.OneOf("WALLET_ROUTING_WINDOW", "15m", "5m", "15m", "1h"),
+		AuthURL:               env.String("WALLET_AUTH_URL", ""),
+		CheckoutCSRFKey:       env.String("WALLET_CHECKOUT_CSRF_KEY", ""),
 		Storage: storage.Config{
 			Endpoint:        env.String("AWS_ENDPOINT_URL_S3", ""),
 			Region:          env.String("AWS_REGION", ""),
@@ -111,6 +123,8 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		defaultSandbox = "false"
 	}
 	c.SandboxEnabled = env.OneOf("SANDBOX_PROVIDER_ENABLED", defaultSandbox, "true", "false") == "true"
+	c.SandboxMultiEnabled = env.OneOf("SANDBOX_MULTI_PROVIDER_ENABLED", defaultSandbox, "true", "false") == "true"
+	c.RoutingAllowMerchantPolicies = env.OneOf("ROUTING_ALLOW_MERCHANT_POLICIES", "true", "true", "false") == "true"
 
 	if c.DBReportConns < 1 || c.DBReportConns > int(c.DBPool.MaxConns) {
 		env.Invalid("WALLET_DB_REPORT_CONNS", "must be between 1 and WALLET_DB_MAX_CONNS")
@@ -129,6 +143,9 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 	}
 	if c.ExpireEvery < 5*time.Second {
 		env.Invalid("WALLET_CHECKOUT_EXPIRE_EVERY", "must be at least 5s")
+	}
+	if c.RoutingSnapshotEvery < 5*time.Second {
+		env.Invalid("WALLET_ROUTING_SNAPSHOT_EVERY", "must be at least 5s")
 	}
 	return c, env.Err()
 }

@@ -23,9 +23,13 @@ type Config struct {
 	DBPool               postgres.Config
 	NATSURL              string
 	PublicKeyFile        string
-	RetrySchedule        []time.Duration // the wait before each retry
-	SandboxEnabled       bool
-	SandboxWebhookSecret string
+	RetrySchedule         []time.Duration // the wait before each retry
+	SandboxEnabled        bool
+	SandboxMultiEnabled   bool
+	SandboxWebhookSecret  string
+	SandboxAWebhookSecret string
+	SandboxBWebhookSecret string
+	SandboxCWebhookSecret string
 }
 
 // loadConfig reads the configuration. Everything has a sensible default except
@@ -51,8 +55,11 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		DBPool:               postgres.LoadPoolConfig(env, "WEBHOOK_", dsns.Provider, dsns.RuntimeURL, 10),
 		NATSURL:              env.String("WEBHOOK_NATS_URL", "nats://localhost:4222"),
 		PublicKeyFile:        publicKeyFile,
-		RetrySchedule:        config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
-		SandboxWebhookSecret: env.String("SANDBOX_WEBHOOK_SECRET", ""),
+		RetrySchedule:         config.Parse(env, "WEBHOOK_RETRY_SCHEDULE", webhook.Schedule, parseDurations),
+		SandboxWebhookSecret:  env.String("SANDBOX_WEBHOOK_SECRET", ""),
+		SandboxAWebhookSecret: env.String("SANDBOX_A_WEBHOOK_SECRET", ""),
+		SandboxBWebhookSecret: env.String("SANDBOX_B_WEBHOOK_SECRET", ""),
+		SandboxCWebhookSecret: env.String("SANDBOX_C_WEBHOOK_SECRET", ""),
 	}
 
 	// Text logs for humans in development, JSON for log collectors in production.
@@ -67,6 +74,7 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		defaultSandbox = "false"
 	}
 	c.SandboxEnabled = env.OneOf("SANDBOX_PROVIDER_ENABLED", defaultSandbox, "true", "false") == "true"
+	c.SandboxMultiEnabled = env.OneOf("SANDBOX_MULTI_PROVIDER_ENABLED", defaultSandbox, "true", "false") == "true"
 
 	return c, env.Err()
 }

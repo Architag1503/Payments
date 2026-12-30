@@ -173,6 +173,7 @@ WHERE scope = @scope
 -- name: SetRoutingPolicyActive :one
 UPDATE routing_policies
 SET active = @active,
+    version = version + 1,
     updated_by = @updated_by,
     updated_at = now()
 WHERE id = @id
@@ -382,3 +383,36 @@ WHERE (@provider_code::text = '' OR provider_code = @provider_code::text)
   AND (@window_label::text = '' OR window_label = @window_label::text)
   AND (@environment::text = '' OR environment = @environment::text)
 ORDER BY provider_code ASC, window_label ASC, currency ASC, payment_method ASC;
+
+-- name: GetRoutingDistributionAnalytics :many
+SELECT
+    strategy,
+    selected_provider_code,
+    count(*)::bigint AS decision_count
+FROM routing_decisions
+WHERE (@has_merchant::boolean = false OR merchant_id = @merchant_id::uuid)
+  AND (@has_from::boolean = false OR created_at >= @from_time::timestamptz)
+  AND (@has_to::boolean = false OR created_at < @to_time::timestamptz)
+GROUP BY strategy, selected_provider_code
+ORDER BY decision_count DESC, selected_provider_code ASC;
+
+-- name: GetRoutingPolicyDistribution :many
+SELECT
+    selected_provider_code,
+    count(*)::bigint AS decision_count
+FROM routing_decisions
+WHERE policy_id = @policy_id::uuid
+  AND (@has_from::boolean = false OR created_at >= @from_time::timestamptz)
+  AND (@has_to::boolean = false OR created_at < @to_time::timestamptz)
+GROUP BY selected_provider_code
+ORDER BY decision_count DESC, selected_provider_code ASC;
+
+-- name: GetRoutingDecisionSummary :one
+SELECT
+    count(*)::bigint AS total_decisions,
+    count(*) FILTER (WHERE failover_from_attempt_id IS NOT NULL)::bigint AS failover_decisions,
+    count(*) FILTER (WHERE selected_provider_code = '')::bigint AS no_provider_decisions
+FROM routing_decisions
+WHERE (@has_merchant::boolean = false OR merchant_id = @merchant_id::uuid)
+  AND (@has_from::boolean = false OR created_at >= @from_time::timestamptz)
+  AND (@has_to::boolean = false OR created_at < @to_time::timestamptz);

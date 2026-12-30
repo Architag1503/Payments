@@ -401,6 +401,101 @@ func (q *Queries) GetRoutingDecisionByID(ctx context.Context, id uuid.UUID) (Rou
 	return i, err
 }
 
+const getRoutingDecisionSummary = `-- name: GetRoutingDecisionSummary :one
+SELECT
+    count(*)::bigint AS total_decisions,
+    count(*) FILTER (WHERE failover_from_attempt_id IS NOT NULL)::bigint AS failover_decisions,
+    count(*) FILTER (WHERE selected_provider_code = '')::bigint AS no_provider_decisions
+FROM routing_decisions
+WHERE ($1::boolean = false OR merchant_id = $2::uuid)
+  AND ($3::boolean = false OR created_at >= $4::timestamptz)
+  AND ($5::boolean = false OR created_at < $6::timestamptz)
+`
+
+type GetRoutingDecisionSummaryParams struct {
+	HasMerchant bool      `json:"has_merchant"`
+	MerchantID  uuid.UUID `json:"merchant_id"`
+	HasFrom     bool      `json:"has_from"`
+	FromTime    time.Time `json:"from_time"`
+	HasTo       bool      `json:"has_to"`
+	ToTime      time.Time `json:"to_time"`
+}
+
+type GetRoutingDecisionSummaryRow struct {
+	TotalDecisions      int64 `json:"total_decisions"`
+	FailoverDecisions   int64 `json:"failover_decisions"`
+	NoProviderDecisions int64 `json:"no_provider_decisions"`
+}
+
+func (q *Queries) GetRoutingDecisionSummary(ctx context.Context, arg GetRoutingDecisionSummaryParams) (GetRoutingDecisionSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getRoutingDecisionSummary,
+		arg.HasMerchant,
+		arg.MerchantID,
+		arg.HasFrom,
+		arg.FromTime,
+		arg.HasTo,
+		arg.ToTime,
+	)
+	var i GetRoutingDecisionSummaryRow
+	err := row.Scan(&i.TotalDecisions, &i.FailoverDecisions, &i.NoProviderDecisions)
+	return i, err
+}
+
+const getRoutingDistributionAnalytics = `-- name: GetRoutingDistributionAnalytics :many
+SELECT
+    strategy,
+    selected_provider_code,
+    count(*)::bigint AS decision_count
+FROM routing_decisions
+WHERE ($1::boolean = false OR merchant_id = $2::uuid)
+  AND ($3::boolean = false OR created_at >= $4::timestamptz)
+  AND ($5::boolean = false OR created_at < $6::timestamptz)
+GROUP BY strategy, selected_provider_code
+ORDER BY decision_count DESC, selected_provider_code ASC
+`
+
+type GetRoutingDistributionAnalyticsParams struct {
+	HasMerchant bool      `json:"has_merchant"`
+	MerchantID  uuid.UUID `json:"merchant_id"`
+	HasFrom     bool      `json:"has_from"`
+	FromTime    time.Time `json:"from_time"`
+	HasTo       bool      `json:"has_to"`
+	ToTime      time.Time `json:"to_time"`
+}
+
+type GetRoutingDistributionAnalyticsRow struct {
+	Strategy             string `json:"strategy"`
+	SelectedProviderCode string `json:"selected_provider_code"`
+	DecisionCount        int64  `json:"decision_count"`
+}
+
+func (q *Queries) GetRoutingDistributionAnalytics(ctx context.Context, arg GetRoutingDistributionAnalyticsParams) ([]GetRoutingDistributionAnalyticsRow, error) {
+	rows, err := q.db.Query(ctx, getRoutingDistributionAnalytics,
+		arg.HasMerchant,
+		arg.MerchantID,
+		arg.HasFrom,
+		arg.FromTime,
+		arg.HasTo,
+		arg.ToTime,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetRoutingDistributionAnalyticsRow{}
+	for rows.Next() {
+		var i GetRoutingDistributionAnalyticsRow
+		if err := rows.Scan(&i.Strategy, &i.SelectedProviderCode, &i.DecisionCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getRoutingPolicyByID = `-- name: GetRoutingPolicyByID :one
 SELECT id, name, scope, merchant_id, payment_method, currency, region, strategy, config, version, active, effective_at, created_by, updated_by, created_at, updated_at FROM routing_policies
 WHERE id = $1
@@ -428,6 +523,57 @@ func (q *Queries) GetRoutingPolicyByID(ctx context.Context, id uuid.UUID) (Routi
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getRoutingPolicyDistribution = `-- name: GetRoutingPolicyDistribution :many
+SELECT
+    selected_provider_code,
+    count(*)::bigint AS decision_count
+FROM routing_decisions
+WHERE policy_id = $1::uuid
+  AND ($2::boolean = false OR created_at >= $3::timestamptz)
+  AND ($4::boolean = false OR created_at < $5::timestamptz)
+GROUP BY selected_provider_code
+ORDER BY decision_count DESC, selected_provider_code ASC
+`
+
+type GetRoutingPolicyDistributionParams struct {
+	PolicyID uuid.UUID `json:"policy_id"`
+	HasFrom  bool      `json:"has_from"`
+	FromTime time.Time `json:"from_time"`
+	HasTo    bool      `json:"has_to"`
+	ToTime   time.Time `json:"to_time"`
+}
+
+type GetRoutingPolicyDistributionRow struct {
+	SelectedProviderCode string `json:"selected_provider_code"`
+	DecisionCount        int64  `json:"decision_count"`
+}
+
+func (q *Queries) GetRoutingPolicyDistribution(ctx context.Context, arg GetRoutingPolicyDistributionParams) ([]GetRoutingPolicyDistributionRow, error) {
+	rows, err := q.db.Query(ctx, getRoutingPolicyDistribution,
+		arg.PolicyID,
+		arg.HasFrom,
+		arg.FromTime,
+		arg.HasTo,
+		arg.ToTime,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetRoutingPolicyDistributionRow{}
+	for rows.Next() {
+		var i GetRoutingPolicyDistributionRow
+		if err := rows.Scan(&i.SelectedProviderCode, &i.DecisionCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertCircuitBreakerEvent = `-- name: InsertCircuitBreakerEvent :one
@@ -1493,6 +1639,7 @@ func (q *Queries) SetProviderEnabled(ctx context.Context, arg SetProviderEnabled
 const setRoutingPolicyActive = `-- name: SetRoutingPolicyActive :one
 UPDATE routing_policies
 SET active = $1,
+    version = version + 1,
     updated_by = $2,
     updated_at = now()
 WHERE id = $3

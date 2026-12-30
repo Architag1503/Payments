@@ -148,7 +148,16 @@ func main() {
 	// The webhook API, where every route needs an access token.
 	providers := provider.NewRegistry()
 	if cfg.SandboxEnabled {
-		providers.Register(sandbox.New(sandbox.Config{WebhookSecret: cfg.SandboxWebhookSecret}))
+		names := sandbox.RegisterConfigured(providers, sandbox.MultiProviderOptions{
+			PrimarySecret: cfg.SandboxWebhookSecret,
+			ProviderSecrets: map[string]string{
+				"sandbox_a": cfg.SandboxAWebhookSecret,
+				"sandbox_b": cfg.SandboxBWebhookSecret,
+				"sandbox_c": cfg.SandboxCWebhookSecret,
+			},
+			MultiProvider: cfg.SandboxMultiEnabled,
+		})
+		logger.Info("registered sandbox webhook verifiers", "providers", names)
 	}
 	dispatcher := webhook.NewNATSProviderDispatcher(nc)
 	providerWorker := webhook.NewProviderWorker(q, dispatcher, logger)
@@ -158,8 +167,8 @@ func main() {
 	webhook.NewAPI(q, production, worker.Wake).Register(api)
 	adminMux := http.NewServeMux()
 	providerInbound.RegisterAdmin(adminMux)
-	api.Handle("/v1/webhooks/provider-events", authn.RequireRole("reviewer")(httpx.Routes(adminMux)))
-	api.Handle("/v1/webhooks/provider-events/", authn.RequireRole("reviewer")(httpx.Routes(adminMux)))
+	api.Handle("/v1/webhooks/provider-events", authn.RequireAnyRole("admin", "reviewer")(httpx.Routes(adminMux)))
+	api.Handle("/v1/webhooks/provider-events/", authn.RequireAnyRole("admin", "reviewer")(httpx.Routes(adminMux)))
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	providerInbound.RegisterPublic(mux)

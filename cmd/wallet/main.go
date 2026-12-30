@@ -41,6 +41,7 @@ import (
 	"github.com/fiston-user/payments/internal/platform/telemetry"
 	"github.com/fiston-user/payments/internal/provider"
 	"github.com/fiston-user/payments/internal/provider/sandbox"
+	"github.com/fiston-user/payments/internal/routing"
 	"github.com/fiston-user/payments/internal/wallet"
 	"github.com/fiston-user/payments/internal/wallet/walletevents"
 	"github.com/fiston-user/payments/internal/webhook"
@@ -228,9 +229,39 @@ func main() {
 
 	providers := provider.NewRegistry()
 	if cfg.SandboxEnabled {
-		providers.Register(sandbox.New(sandbox.Config{WebhookSecret: cfg.SandboxWebhookSecret}))
-		logger.Info("registered sandbox payment provider")
+		names := sandbox.RegisterConfigured(providers, sandbox.MultiProviderOptions{
+			PrimarySecret: cfg.SandboxWebhookSecret,
+			ProviderSecrets: map[string]string{
+				"sandbox_a": cfg.SandboxAWebhookSecret,
+				"sandbox_b": cfg.SandboxBWebhookSecret,
+				"sandbox_c": cfg.SandboxCWebhookSecret,
+			},
+			MultiProvider: cfg.SandboxMultiEnabled,
+		})
+		logger.Info("registered sandbox payment providers", "providers", names)
 	}
+	provEnv := provider.EnvironmentSandbox
+	if cfg.Env == "production" {
+		provEnv = provider.EnvironmentProduction
+	}
+	routingSvc := routing.NewService(routing.Config{
+		Pool:                    pool,
+		Redis:                   rdb,
+		Registry:                providers,
+		Environment:             provEnv,
+		WindowLabel:             cfg.RoutingWindowLabel,
+		DisableMerchantPolicies: !cfg.RoutingAllowMerchantPolicies,
+		Logger:                  logger,
+	})
+	syncCtx, syncCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	if err := routingSvc.SyncFromRegistryAndDB(syncCtx); err != nil {
+		syncCancel()
+		logger.Error("sync routing providers and capabilities", "err", err)
+		os.Exit(1)
+	}
+	syncCancel()
+	routingHandler := routing.NewHandler(routingSvc)
+
 	var walletAuth checkout.WalletAuthenticator
 	if cfg.AuthURL != "" {
 		walletAuth = &httpWalletAuthenticator{baseURL: strings.TrimRight(cfg.AuthURL, "/"), verifier: verifier}
@@ -240,6 +271,7 @@ func main() {
 		WalletService:       svc,
 		Keys:                keys,
 		Providers:           providers,
+		Router:              routingSvc,
 		Assets:              assetSvc,
 		Authenticator:       walletAuth,
 		PublicBaseURL:       cfg.PublicBaseURL,
@@ -254,6 +286,7 @@ func main() {
 	handler.Register(api)
 	assets.Register(api)
 	checkoutHandler.RegisterAuthenticated(api)
+	routingHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	checkoutHandler.RegisterPublicCheckout(mux)
@@ -325,6 +358,11 @@ func main() {
 			Name:  "checkout-expire",
 			Every: cfg.ExpireEvery,
 			Run:   checkoutSvc.ExpirationJob(logger),
+		},
+		jobs.Job{
+			Name:  "routing-snapshots",
+			Every: cfg.RoutingSnapshotEvery,
+			Run:   routingSvc.SnapshotRefreshJob(logger),
 		},
 	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)

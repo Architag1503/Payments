@@ -131,16 +131,35 @@ func (v *Verifier) Require(next http.Handler) http.Handler {
 // RequireRole is middleware, behind Require, that only lets users with role
 // through. Anyone else gets a 403.
 func RequireRole(role string) httpx.Middleware {
+	return RequireAnyRole(role)
+}
+
+// RequireAnyRole allows authenticated callers holding at least one listed role.
+func RequireAnyRole(roles ...string) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			user, _ := r.Context().Value(userKey{}).(User)
-			if !slices.Contains(user.Roles, role) {
-				httpx.Error(w, r, fmt.Errorf("%w: only a %s may do this", apperr.ErrForbidden, role))
-				return
+			for _, want := range roles {
+				if slices.Contains(user.Roles, want) {
+					next.ServeHTTP(w, r)
+					return
+				}
 			}
-			next.ServeHTTP(w, r)
+			httpx.Error(w, r, fmt.Errorf("%w: insufficient role permissions", apperr.ErrForbidden))
 		})
 	}
+}
+
+// UserFromContext returns the verified User stored by Require.
+func UserFromContext(ctx context.Context) (User, bool) {
+	user, ok := ctx.Value(userKey{}).(User)
+	return user, ok
+}
+
+// HasRole reports whether the authenticated caller holds role.
+func HasRole(ctx context.Context, role string) bool {
+	user, ok := UserFromContext(ctx)
+	return ok && slices.Contains(user.Roles, role)
 }
 
 // bearer returns the token in an Authorization value, "Bearer <token>", or "".

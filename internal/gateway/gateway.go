@@ -95,7 +95,13 @@ func New(cfg Config) http.Handler {
 	mux.Handle("GET /v1/payments/{id}", private(walletTimeout, walletProxy))
 	mux.Handle("GET /v1/payments/{id}/receipt", private(checkoutTimeout, walletProxy))
 	mux.Handle("POST /v1/payments/{id}/verify", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/routing", private(walletTimeout, walletProxy))
 	mux.Handle("GET /v1/analytics/payments", private(reportTimeout, walletProxy))
+
+	// Milestone 4: Smart Payment Routing, Provider Health & Policy Administration.
+	mux.Handle("GET /v1/providers", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/providers/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/routing/", private(walletTimeout, walletProxy))
 
 	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
 	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
