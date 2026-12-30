@@ -181,6 +181,7 @@ func (m *CircuitManager) Snapshot(ctx context.Context, providerCode string) Circ
 		st.state = CircuitHalfOpen
 		st.halfOpenProbes = 0
 		st.halfOpenSuccesses = 0
+		m.clearRedisProbes(ctx, code)
 		m.persistTransitionLocked(ctx, code, st, prev, CircuitHalfOpen, "open duration elapsed; entering half-open recovery", "system")
 	}
 
@@ -207,6 +208,7 @@ func (m *CircuitManager) AllowRequest(ctx context.Context, providerCode string) 
 		st.state = CircuitHalfOpen
 		st.halfOpenProbes = 0
 		st.halfOpenSuccesses = 0
+		m.clearRedisProbes(ctx, code)
 		m.persistTransitionLocked(ctx, code, st, prev, CircuitHalfOpen, "open duration elapsed; entering half-open recovery", "system")
 	}
 
@@ -245,6 +247,11 @@ func (m *CircuitManager) RecordSuccess(ctx context.Context, providerCode string)
 
 	now := m.now()
 	cfg := m.configFor(code)
+	if m.redis != nil {
+		if loaded, ok := m.loadRedis(ctx, code); ok {
+			m.states[code] = loaded
+		}
+	}
 	st := m.getOrInit(ctx, code)
 	st.lastSuccessAt = &now
 	st.consecutiveFailure = 0
@@ -282,6 +289,11 @@ func (m *CircuitManager) RecordFailure(ctx context.Context, providerCode string,
 
 	now := m.now()
 	cfg := m.configFor(code)
+	if m.redis != nil {
+		if loaded, ok := m.loadRedis(ctx, code); ok {
+			m.states[code] = loaded
+		}
+	}
 	st := m.getOrInit(ctx, code)
 
 	if !class.IsCircuitTripping() {

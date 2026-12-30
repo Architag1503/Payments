@@ -46,7 +46,7 @@ func scoreAndOrder(
 		}
 	}
 
-	if strategy == StrategyCost {
+	if strategy == StrategyCost || (strategy == StrategyHybrid && cfg.RequireExplicitFees) {
 		if len(priced) == 0 {
 			for _, c := range candidates {
 				rejected = append(rejected, IneligibleRecord{
@@ -64,7 +64,7 @@ func scoreAndOrder(
 				rejected = append(rejected, IneligibleRecord{
 					ProviderCode: c.Capabilities.ProviderCode,
 					Code:         "missing_fee_schedule",
-					Reason:       "excluded from cost-aware routing: missing configured fee schedule",
+					Reason:       "excluded: missing configured fee schedule",
 				})
 				continue
 			}
@@ -95,9 +95,6 @@ func scoreAndOrder(
 			b.Reason = fmt.Sprintf("priority=%d health=%.2f", effectivePriority(c, cfg), b.HealthScore)
 		case StrategyWeighted:
 			w := cfg.ProviderWeights[c.Capabilities.ProviderCode]
-			if c.Account != nil && c.Account.ProviderCode == c.Capabilities.ProviderCode {
-				// Policy weight controls weighted distribution cleanly.
-			}
 			b.Weight = w
 			b.FinalScore = float64(w)
 			b.Reason = fmt.Sprintf("configured_weight=%d", w)
@@ -111,7 +108,7 @@ func scoreAndOrder(
 			b.Reason = fmt.Sprintf("bayesian_reliability=%.3f samples=%d low_sample=%t", b.ReliabilityScore, b.SampleCount, b.LowSampleConfidence)
 		case StrategyLatency:
 			b.FinalScore = b.LatencyScore
-			b.Reason = fmt.Sprintf("latency_score=%.3f p95=%.0fms p50=%.0fms samples=%d", b.LatencyScore, c.Metrics.P95LatencyMs, c.Metrics.P50LatencyMs, b.SampleCount)
+			b.Reason = fmt.Sprintf("latency_score=%.3f p95=%.0fms p99=%.0fms p50=%.0fms samples=%d", b.LatencyScore, c.Metrics.P95LatencyMs, c.Metrics.P99LatencyMs, c.Metrics.P50LatencyMs, b.SampleCount)
 		case StrategyHealth:
 			b.FinalScore = b.HealthScore
 			b.Reason = fmt.Sprintf("health_score=%.3f circuit=%s rpm=%d/%d", b.HealthScore, c.Circuit.State, c.Metrics.CurrentRPM, c.Capabilities.CapacityPerMinute)
@@ -279,7 +276,7 @@ func computeFactors(
 	latBlend := 0.7*c.Metrics.P95LatencyMs + 0.3*c.Metrics.P50LatencyMs
 	if totSamples < cfg.MinSamplesLatency {
 		weightActual := float64(totSamples) / float64(cfg.MinSamplesLatency)
-		neutralLat := cfg.TargetLatencyMs * 0.55
+		neutralLat := cfg.TargetLatencyMs * 0.80
 		latBlend = weightActual*latBlend + (1.0-weightActual)*neutralLat
 		lowSample = true
 	}
@@ -327,6 +324,9 @@ func computeFactors(
 func effectivePriority(c ProviderCandidate, cfg PolicyConfig) int {
 	if p, ok := cfg.ProviderPriorities[strings.ToLower(c.Capabilities.ProviderCode)]; ok && p > 0 {
 		return p
+	}
+	if c.Account != nil && c.Account.PriorityOverride != nil && *c.Account.PriorityOverride > 0 {
+		return *c.Account.PriorityOverride
 	}
 	p := c.Capabilities.Priority
 	if p <= 0 {

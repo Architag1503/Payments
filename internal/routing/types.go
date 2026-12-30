@@ -254,16 +254,17 @@ type PolicyVersion struct {
 
 // FeeSchedule models explicitly configured processing fees (no floating-point money).
 type FeeSchedule struct {
-	ID            uuid.UUID `json:"id,omitempty"`
-	ProviderCode  string    `json:"provider_code"`
-	Currency      string    `json:"currency"`
-	PaymentMethod string    `json:"payment_method"`
-	PercentageBps int32     `json:"percentage_bps"`
-	FixedFee      int64     `json:"fixed_fee"`
-	Version       int32     `json:"version"`
-	Active        bool      `json:"active"`
-	EffectiveAt   time.Time `json:"effective_at"`
-	CreatedBy     string    `json:"created_by,omitempty"`
+	ID            uuid.UUID  `json:"id,omitempty"`
+	ProviderCode  string     `json:"provider_code"`
+	Currency      string     `json:"currency"`
+	PaymentMethod string     `json:"payment_method"`
+	PercentageBps int32      `json:"percentage_bps"`
+	FixedFee      int64      `json:"fixed_fee"`
+	Version       int32      `json:"version"`
+	Active        bool       `json:"active"`
+	EffectiveAt   time.Time  `json:"effective_at"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	CreatedBy     string     `json:"created_by,omitempty"`
 }
 
 // EstimatedCostMinor computes exact configured integer routing fee for amount minor units:

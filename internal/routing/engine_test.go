@@ -236,4 +236,94 @@ func TestEngineStrategiesAndHardEligibility(t *testing.T) {
 	}); !errors.Is(err, routing.ErrNoEligibleProvider) {
 		t.Fatalf("expected ErrNoEligibleProvider for unsupported currency, got %v", err)
 	}
+
+	// 9. Region, amount bounds, missing merchant account, high-risk restriction, and capacity filtering.
+	cRestricted := baseCandidate("psp_reg", 1)
+	cRestricted.Capabilities.SupportedRegions = []string{"US"}
+	cRestricted.Capabilities.MinAmount = 500_000
+	cRestricted.Capabilities.MaxAmount = 900_000
+	cRestricted.Capabilities.MerchantAccountRequired = true
+	cRestricted.Capabilities.Restrictions = map[string]any{"max_amount_high_risk": float64(100_000)}
+	decRestr, err := eng.Evaluate(t.Context(), routing.EvaluationInput{
+		Request:    req,
+		Candidates: []routing.ProviderCandidate{cRestricted, cB},
+		Now:        now,
+	})
+	if err != nil || decRestr.SelectedProvider != "psp_b" || len(decRestr.Ineligible) != 1 {
+		t.Fatalf("expected cRestricted excluded and psp_b chosen, got %+v err=%v", decRestr, err)
+	}
+
+	// High risk amount cap exclusion
+	cRisk := baseCandidate("psp_risk", 1)
+	cRisk.Capabilities.Restrictions = map[string]any{"max_amount_high_risk": int64(50_000)}
+	highRiskReq := req
+	highRiskReq.RiskClassification = "high"
+	decRisk, err := eng.Evaluate(t.Context(), routing.EvaluationInput{
+		Request:    highRiskReq,
+		Candidates: []routing.ProviderCandidate{cRisk, cB},
+		Now:        now,
+	})
+	if err != nil || decRisk.SelectedProvider != "psp_b" || decRisk.Ineligible[0].Code != "risk_limit_exceeded" {
+		t.Fatalf("expected risk_limit_exceeded exclusion, got %+v err=%v", decRisk, err)
+	}
+
+	// Capacity RPM exhaustion exclusion
+	cCap := baseCandidate("psp_cap", 1)
+	cCap.Capabilities.CapacityPerMinute = 100
+	cCap.Metrics.CurrentRPM = 100
+	decCap, err := eng.Evaluate(t.Context(), routing.EvaluationInput{
+		Request:    req,
+		Candidates: []routing.ProviderCandidate{cCap, cB},
+		Now:        now,
+	})
+	if err != nil || decCap.SelectedProvider != "psp_b" || decCap.Ineligible[0].Code != "capacity_exceeded" {
+		t.Fatalf("expected capacity_exceeded exclusion, got %+v err=%v", decCap, err)
+	}
+
+	// Hybrid with RequireExplicitFees=true excludes unpriced providers.
+	hybStrict := routing.Policy{
+		ID: uuid.New(), Name: "hybrid-strict", Scope: routing.ScopePlatformDefault,
+		Strategy: routing.StrategyHybrid, Active: true, Version: 1,
+		Config: routing.PolicyConfig{
+			RequireExplicitFees: true,
+			HybridWeights:       routing.HybridWeights{Cost: 0.5, Success: 0.5},
+		},
+	}
+	if _, err := eng.Evaluate(t.Context(), routing.EvaluationInput{
+		Request: req, Policies: []routing.Policy{hybStrict},
+		Candidates: []routing.ProviderCandidate{baseCandidate("psp_unpriced", 1)}, Now: now,
+	}); !errors.Is(err, routing.ErrNoEligibleProvider) {
+		t.Fatalf("expected ErrNoEligibleProvider when RequireExplicitFees=true and no fees exist, got %v", err)
+	}
+
+	// NormalizeWeights=true accepts weights not summing to 100.
+	if err := (routing.PolicyConfig{ProviderWeights: map[string]int{"a": 3, "b": 1}, NormalizeWeights: true}).Validate(routing.StrategyWeighted); err != nil {
+		t.Fatalf("expected NormalizeWeights=true to validate, got %v", err)
+	}
+}
+
+func TestMetricsTrackerScopedSnapshotsAndRPM(t *testing.T) {
+	mt := routing.NewMetricsTracker(nil)
+	now := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	mt.SetClock(func() time.Time { return now })
+
+	// 6 card/INR successes + 2 upi/INR infra failures.
+	for range 6 {
+		mt.ObserveAttempt("psp_a", provider.EnvironmentSandbox, "card", "INR", "succeeded", provider.FailureNone, 80)
+	}
+	for range 2 {
+		mt.ObserveAttempt("psp_a", provider.EnvironmentSandbox, "upi", "INR", "failed", provider.FailureUnavailable, 400)
+	}
+	// Customer decline must NOT increment FailedAttempts.
+	mt.ObserveAttempt("psp_a", provider.EnvironmentSandbox, "card", "INR", "failed", provider.FailureCustomerDecline, 90)
+
+	cardSnap := mt.SnapshotForScoped("psp_a", provider.EnvironmentSandbox, "card", "INR", "15m", 5)
+	if cardSnap.PaymentMethod != "card" || cardSnap.SucceededAttempts != 6 || cardSnap.FailedAttempts != 0 || cardSnap.DeclinedAttempts != 1 {
+		t.Fatalf("unexpected scoped card snapshot: %+v", cardSnap)
+	}
+	// Sparse method (upi has only 2 < 5) falls back to broad provider snapshot.
+	upiSnap := mt.SnapshotForScoped("psp_a", provider.EnvironmentSandbox, "upi", "INR", "15m", 5)
+	if upiSnap.PaymentMethod != "" || upiSnap.TotalAttempts != 9 || upiSnap.FailedAttempts != 2 {
+		t.Fatalf("expected broad fallback snapshot for sparse upi, got %+v", upiSnap)
+	}
 }

@@ -158,9 +158,16 @@ func (e *Engine) Evaluate(_ context.Context, in EvaluationInput) (Decision, erro
 		cfg = PolicyConfig{}
 	}
 
-	// Also apply platform safety exclusion overrides from active platform_default policy
-	// so merchant policies cannot bypass platform-disabled or risk-excluded providers.
-	platformPolicy := findActivePlatformPolicy(in.Policies, now)
+	// Apply mandatory platform safety bounds (exclusions and platform-default allowlist)
+	// so merchant policies can narrow preferences without bypassing platform controls.
+	platformPolicies := findActivePlatformPolicies(req, in.Policies, now)
+	var platformDefaultAllowlist []string
+	for _, pp := range platformPolicies {
+		if pp.Scope == ScopePlatformDefault && len(pp.Config.AllowedProviders) > 0 {
+			platformDefaultAllowlist = pp.Config.AllowedProviders
+			break
+		}
+	}
 
 	// Stages 3-7: Load candidates -> evaluate capabilities, circuit breakers, capacity & constraints.
 	var eligibleCandidates []ProviderCandidate
@@ -198,11 +205,19 @@ func (e *Engine) Evaluate(_ context.Context, in EvaluationInput) (Decision, erro
 			})
 			continue
 		}
-		if platformPolicy != nil && inSliceFold(platformPolicy.Config.ExcludedProviders, code) {
+		if platformExcluded(platformPolicies, code) {
 			ineligibleRecords = append(ineligibleRecords, IneligibleRecord{
 				ProviderCode: code,
 				Code:         "platform_excluded",
 				Reason:       "excluded by platform safety policy",
+			})
+			continue
+		}
+		if len(platformDefaultAllowlist) > 0 && !inSliceFold(platformDefaultAllowlist, code) {
+			ineligibleRecords = append(ineligibleRecords, IneligibleRecord{
+				ProviderCode: code,
+				Code:         "platform_not_allowed",
+				Reason:       "provider not permitted by platform allowlist",
 			})
 			continue
 		}
@@ -388,14 +403,33 @@ func buildDecisionExplanation(
 	return b.String()
 }
 
-func findActivePlatformPolicy(policies []Policy, now time.Time) *Policy {
+func findActivePlatformPolicies(req RoutingRequest, policies []Policy, now time.Time) []Policy {
+	var out []Policy
 	for _, p := range policies {
-		if p.Scope == ScopePlatformDefault && p.Active && (p.EffectiveAt.IsZero() || !p.EffectiveAt.After(now)) {
-			cp := p
-			return &cp
+		if p.Scope.IsMerchantScoped() || !p.Active || (!p.EffectiveAt.IsZero() && p.EffectiveAt.After(now)) {
+			continue
+		}
+		if p.PaymentMethod != "" && !strings.EqualFold(p.PaymentMethod, req.PaymentMethod) {
+			continue
+		}
+		if p.Currency != "" && !strings.EqualFold(p.Currency, req.Currency) {
+			continue
+		}
+		if p.Region != "" && !strings.EqualFold(p.Region, req.Region) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func platformExcluded(policies []Policy, code string) bool {
+	for _, p := range policies {
+		if inSliceFold(p.Config.ExcludedProviders, code) {
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 func classifyCapabilityError(err error) string {
