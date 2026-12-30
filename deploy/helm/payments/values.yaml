@@ -52,6 +52,8 @@ services:
       ROUTING_ALLOW_MERCHANT_POLICIES: "true"
       WALLET_ROUTING_WINDOW: "15m"
       WALLET_ROUTING_SNAPSHOT_EVERY: "1m"
+      WALLET_BILLING_SCHEDULER_EVERY: "1m"
+      WALLET_BILLING_LEASE_TTL: "30s"
     resources:
       requests: {cpu: 50m, memory: 32Mi}
       limits: {memory: 256Mi}

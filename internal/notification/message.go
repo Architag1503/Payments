@@ -84,6 +84,79 @@ func compose(evt events.Event) (Message, bool, error) {
 		m.UserID = target
 		m.Subject = "Payment failed: " + money(p.Amount, p.Currency)
 		m.Body = "Payment " + p.PaymentID.String() + " failed (" + p.FailureCode + "): " + p.FailureReason
+	case walletevents.SubscriptionCreated, walletevents.SubscriptionActivated,
+		walletevents.SubscriptionTrialStart, walletevents.SubscriptionTrialEnding,
+		walletevents.SubscriptionRenewed, walletevents.SubscriptionPastDue,
+		walletevents.SubscriptionPaused, walletevents.SubscriptionResumed,
+		walletevents.SubscriptionCancelled, walletevents.SubscriptionExpired,
+		walletevents.SubscriptionUnpaid, walletevents.PaymentRetryScheduled,
+		walletevents.PaymentRecovered:
+		var s walletevents.SubscriptionEvent
+		if err := json.Unmarshal(evt.Data, &s); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		m.UserID = s.CustomerID
+		if m.UserID == uuid.Nil {
+			m.UserID = s.MerchantID
+		}
+		switch evt.Type {
+		case walletevents.SubscriptionCreated:
+			m.Subject = "Subscription created"
+			m.Body = "Your subscription " + s.SubscriptionID.String() + " has been created."
+		case walletevents.SubscriptionTrialStart:
+			m.Subject = "Your subscription trial has started"
+			m.Body = "Trial active for subscription " + s.SubscriptionID.String() + "."
+		case walletevents.SubscriptionTrialEnding:
+			m.Subject = "Your subscription trial is ending soon"
+			m.Body = "Billing will begin soon for subscription " + s.SubscriptionID.String() + "."
+		case walletevents.SubscriptionActivated:
+			m.Subject = "Subscription activated: " + money(s.AmountMinor, s.Currency)
+			m.Body = "Subscription " + s.SubscriptionID.String() + " is now active."
+		case walletevents.SubscriptionRenewed:
+			m.Subject = "Subscription renewed: " + money(s.AmountMinor, s.Currency)
+			m.Body = "Subscription " + s.SubscriptionID.String() + " renewed successfully."
+		case walletevents.SubscriptionPastDue:
+			m.Subject = "Action needed: subscription payment past due"
+			m.Body = fmt.Sprintf("Payment failed for subscription %s (%s). Next retry scheduled.", s.SubscriptionID, s.FailureReason)
+		case walletevents.PaymentRetryScheduled:
+			m.Subject = "Scheduled retry for subscription payment"
+			m.Body = fmt.Sprintf("Retry attempt scheduled for subscription %s (%s).", s.SubscriptionID, money(s.AmountMinor, s.Currency))
+		case walletevents.PaymentRecovered:
+			m.Subject = "Subscription payment recovered"
+			m.Body = fmt.Sprintf("Payment of %s recovered; subscription %s is active again.", money(s.AmountMinor, s.Currency), s.SubscriptionID)
+		case walletevents.SubscriptionPaused:
+			m.Subject = "Subscription paused"
+			m.Body = "Subscription " + s.SubscriptionID.String() + " is paused."
+		case walletevents.SubscriptionResumed:
+			m.Subject = "Subscription resumed"
+			m.Body = "Subscription " + s.SubscriptionID.String() + " has been resumed."
+		case walletevents.SubscriptionCancelled, walletevents.SubscriptionExpired:
+			m.Subject = "Subscription ended (" + s.Status + ")"
+			m.Body = "Subscription " + s.SubscriptionID.String() + " has ended."
+		case walletevents.SubscriptionUnpaid:
+			m.Subject = "Subscription unpaid after failed retries"
+			m.Body = "Subscription " + s.SubscriptionID.String() + " was marked UNPAID after retries exhausted."
+		}
+	case walletevents.InvoiceFinalized, walletevents.InvoicePaid, walletevents.InvoicePaymentFailed:
+		var inv walletevents.InvoiceEvent
+		if err := json.Unmarshal(evt.Data, &inv); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		m.UserID = inv.CustomerID
+		if m.UserID == uuid.Nil {
+			m.UserID = inv.MerchantID
+		}
+		switch evt.Type {
+		case walletevents.InvoiceFinalized:
+			m.Subject = fmt.Sprintf("Invoice %s ready: %s", inv.InvoiceNumber, money(inv.TotalMinor, inv.Currency))
+			m.Body = fmt.Sprintf("Invoice %s has been generated for %s.", inv.InvoiceNumber, money(inv.TotalMinor, inv.Currency))
+		case walletevents.InvoicePaid:
+			m.Subject = fmt.Sprintf("Invoice %s paid", inv.InvoiceNumber)
+			m.Body = fmt.Sprintf("Thank you. Invoice %s for %s has been paid.", inv.InvoiceNumber, money(inv.TotalMinor, inv.Currency))
+		case walletevents.InvoicePaymentFailed:
+			m.Subject = fmt.Sprintf("Payment failed for invoice %s", inv.InvoiceNumber)
+			m.Body = fmt.Sprintf("Collection failed on invoice %s (%s): %s", inv.InvoiceNumber, inv.FailureCode, inv.FailureReason)
+		}
 	default:
 		return m, false, nil
 	}

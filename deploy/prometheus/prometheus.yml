@@ -4,6 +4,7 @@ global:
 
 rule_files:
   - alerts-routing.yml
+  - alerts-billing.yml
 
 scrape_configs:
   # Our services, on the host. The gateway's metrics have a port of their own.

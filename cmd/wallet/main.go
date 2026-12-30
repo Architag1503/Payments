@@ -42,6 +42,7 @@ import (
 	"github.com/fiston-user/payments/internal/provider"
 	"github.com/fiston-user/payments/internal/provider/sandbox"
 	"github.com/fiston-user/payments/internal/routing"
+	"github.com/fiston-user/payments/internal/subscription"
 	"github.com/fiston-user/payments/internal/wallet"
 	"github.com/fiston-user/payments/internal/wallet/walletevents"
 	"github.com/fiston-user/payments/internal/webhook"
@@ -282,11 +283,25 @@ func main() {
 	})
 	checkoutHandler := checkout.NewHandler(checkoutSvc, verifier)
 
+	subSvc := subscription.NewService(subscription.Config{
+		WalletStore:   store,
+		WalletService: svc,
+		Checkout:      checkoutSvc,
+		Providers:     providers,
+		Router:        routingSvc,
+		Keys:          keys,
+		LeaseDuration: cfg.BillingLeaseTTL,
+		Logger:        logger,
+	})
+	checkoutSvc.SetSubscriptionHook(subSvc)
+	subHandler := subscription.NewHandler(subSvc)
+
 	api := http.NewServeMux()
 	handler.Register(api)
 	assets.Register(api)
 	checkoutHandler.RegisterAuthenticated(api)
 	routingHandler.RegisterAuthenticated(api)
+	subHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	checkoutHandler.RegisterPublicCheckout(mux)
@@ -363,6 +378,11 @@ func main() {
 			Name:  "routing-snapshots",
 			Every: cfg.RoutingSnapshotEvery,
 			Run:   routingSvc.SnapshotRefreshJob(logger),
+		},
+		jobs.Job{
+			Name:  "billing-scheduler",
+			Every: cfg.BillingEvery,
+			Run:   subSvc.BillingSchedulerJob(logger),
 		},
 	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)

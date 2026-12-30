@@ -74,8 +74,8 @@ func (f *FanOut) ConsumeWallet(ctx context.Context, js jetstream.JetStream) (jet
 	}
 	consumer, err := js.CreateOrUpdateConsumer(ctx, walletevents.Stream, jetstream.ConsumerConfig{
 		Durable:        "webhook-wallet",
-		Description:    "turns wallet payment and payment-link events into webhook deliveries",
-		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>"},
+		Description:    "turns wallet payment, subscription, and invoice events into webhook deliveries",
+		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>", "wallet.events.subscription.>", "wallet.events.invoice.>", "wallet.events.billing_cycle.>"},
 		DeliverPolicy:  jetstream.DeliverNewPolicy,
 		AckPolicy:      jetstream.AckExplicitPolicy,
 		AckWait:        30 * time.Second,
@@ -130,6 +130,24 @@ func (f *FanOut) fanOut(ctx context.Context, data []byte) (int64, error) {
 			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
 		}
 		targetUser = l.MerchantID
+	case evt.Type == walletevents.PaymentRetryScheduled || evt.Type == walletevents.PaymentRecovered || strings.HasPrefix(evt.Type, "wallet.subscription."):
+		var s walletevents.SubscriptionEvent
+		if err := json.Unmarshal(evt.Data, &s); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = s.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.invoice."):
+		var inv walletevents.InvoiceEvent
+		if err := json.Unmarshal(evt.Data, &inv); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = inv.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.billing_cycle."):
+		var cyc walletevents.BillingCycleEvent
+		if err := json.Unmarshal(evt.Data, &cyc); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = cyc.MerchantID
 	case strings.HasPrefix(evt.Type, "wallet.payment."):
 		var p walletevents.PaymentEvent
 		if err := json.Unmarshal(evt.Data, &p); err != nil {

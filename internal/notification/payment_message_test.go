@@ -47,4 +47,22 @@ func TestComposePaymentEvents(t *testing.T) {
 	if err != nil || !ok || fmsg.UserID != customerID || fmsg.Subject != "Payment failed: 2500.00 INR" {
 		t.Fatalf("PaymentFailed compose: msg=%+v ok=%v err=%v", fmsg, ok, err)
 	}
+
+	subEvt, _ := events.New(walletevents.SubscriptionPastDue, pid, walletevents.SubscriptionEvent{
+		SubscriptionID: pid, MerchantID: merchantID, CustomerID: customerID,
+		AmountMinor: 49900, Currency: "INR", Status: "PAST_DUE", FailureReason: "card declined",
+	})
+	smsg, ok, err := compose(subEvt)
+	if err != nil || !ok || smsg.UserID != customerID {
+		t.Fatalf("SubscriptionPastDue compose failed: %+v ok=%v err=%v", smsg, ok, err)
+	}
+
+	invEvt, _ := events.New(walletevents.InvoicePaid, pid, walletevents.InvoiceEvent{
+		InvoiceID: pid, InvoiceNumber: "INV-1234-000001", MerchantID: merchantID, CustomerID: customerID,
+		TotalMinor: 49900, Currency: "INR", Status: "PAID",
+	})
+	imsg, ok, err := compose(invEvt)
+	if err != nil || !ok || imsg.Subject != "Invoice INV-1234-000001 paid" {
+		t.Fatalf("InvoicePaid compose failed: %+v ok=%v err=%v", imsg, ok, err)
+	}
 }

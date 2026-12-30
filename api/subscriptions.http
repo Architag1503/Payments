@@ -1,0 +1,52 @@
+### 1. Create a Monthly Subscription Plan (INR 499.00)
+POST http://localhost:8080/v1/subscription-plans
+Authorization: Bearer {{merchant_token}}
+Content-Type: application/json
+
+{
+  "name": "Pro Monthly INR",
+  "description": "Monthly Pro subscription plan",
+  "billing_interval": "monthly",
+  "interval_count": 1,
+  "currency": "INR",
+  "amount_minor": 49900,
+  "trial_days": 0
+}
+
+### 2. Establish Authorized Recurring Mandate
+POST http://localhost:8080/v1/payment-authorizations
+Authorization: Bearer {{merchant_token}}
+Content-Type: application/json
+
+{
+  "customer_id": "{{customer_id}}",
+  "customer_email": "subscriber@paynest.local",
+  "payment_method": "card",
+  "provider_token_ref": "mandate_tok_sandbox_001",
+  "currency": "INR",
+  "recurring_authorized": true,
+  "consent_scope": "recurring_subscription"
+}
+
+### 3. Subscribe Customer to Plan (Activates + Generates & Settles Invoice #1)
+POST http://localhost:8080/v1/subscriptions
+Authorization: Bearer {{merchant_token}}
+Idempotency-Key: sub-create-demo-1
+Content-Type: application/json
+
+{
+  "customer_id": "{{customer_id}}",
+  "customer_email": "subscriber@paynest.local",
+  "customer_name": "Demo Subscriber",
+  "plan_id": "{{plan_id}}",
+  "authorization_id": "{{auth_id}}",
+  "scenario": "success"
+}
+
+### 4. View Recurring Billing Summary & MRR
+GET http://localhost:8080/v1/billing/summary
+Authorization: Bearer {{merchant_token}}
+
+### 5. Admin Scheduler Health & Reconciliation
+GET http://localhost:8080/v1/admin/billing/reconciliation
+Authorization: Bearer {{admin_token}}

@@ -103,6 +103,22 @@ func New(cfg Config) http.Handler {
 	mux.Handle("/v1/providers/", private(walletTimeout, walletProxy))
 	mux.Handle("/v1/routing/", private(walletTimeout, walletProxy))
 
+	// Milestone 5: Subscriptions, Recurring Billing, Invoices & Admin Operations.
+	mux.Handle("/v1/payment-authorizations", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/payment-authorizations/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/retry-policies", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/retry-policies/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/subscription-plans", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/subscription-plans/", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/subscriptions", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/subscriptions/{id}/change-plan", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/subscriptions", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/subscriptions/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/invoices", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/invoices/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/billing/", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/admin/billing/", private(checkoutTimeout, walletProxy))
+
 	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
 	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
 

@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: Paynest Milestone 5 — Subscriptions & Recurring Billing API
+  version: 1.0.0
+  description: >
+    Merchant Subscription Plans, Immutable Price Snapshots, Authorized Recurring Mandates,
+    Calendar-Aware Billing Cycles, Immutable Invoices, Dunning & Retries, Plan Changes &
+    Proration, and Operational Billing Administration APIs routed through Gateway (/v1/*).
+servers:
+  - url: http://localhost:8080
+    description: Local Gateway Edge
+security:
+  - bearerAuth: []
+paths:
+  /v1/payment-authorizations:
+    post:
+      summary: Register Authorized Recurring Mandate or One-Time Authorization Reference
+      responses:
+        "201": { description: Authorization stored (secrets/PAN never accepted) }
+    get:
+      summary: List Payment Authorizations (merchant or view=customer)
+      responses:
+        "200": { description: Authorizations list }
+  /v1/payment-authorizations/{id}:
+    get:
+      summary: Retrieve Payment Authorization (owner scoped)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Authorization detail }
+  /v1/payment-authorizations/{id}/revoke:
+    post:
+      summary: Revoke Recurring Payment Authorization
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Authorization revoked }
+  /v1/retry-policies:
+    post:
+      summary: Configure Merchant or Platform Retry/Dunning Policy
+      responses:
+        "201": { description: Policy created }
+  /v1/retry-policies/active:
+    get:
+      summary: Get Effective Active Retry Policy
+      responses:
+        "200": { description: Active dunning retry policy }
+  /v1/subscription-plans:
+    post:
+      summary: Create Subscription Plan & Initial Immutable PriceVersion v1
+      responses:
+        "201": { description: Plan and PriceVersion created }
+    get:
+      summary: List Merchant Subscription Plans (cursor paginated)
+      responses:
+        "200": { description: Plans page }
+  /v1/subscription-plans/{id}:
+    get:
+      summary: Get Plan and Immutable Price Versions
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Plan and price version history }
+    patch:
+      summary: Update Plan Metadata and/or Mint New Price Version Snapshot
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Plan updated }
+  /v1/subscription-plans/{id}/archive:
+    post:
+      summary: Archive Plan
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Archived plan }
+  /v1/subscription-plans/{id}/activate:
+    post:
+      summary: Activate Non-Archived Plan
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Activated plan }
+  /v1/subscription-plans/{id}/deactivate:
+    post:
+      summary: Deactivate Plan for New Signups
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Deactivated plan }
+  /v1/subscription-plans/{id}/subscriptions:
+    get:
+      summary: List Subscriptions Associated with Plan
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Plan subscriptions }
+  /v1/subscriptions:
+    post:
+      summary: Create Customer Subscription (Idempotency-Key required)
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Subscription created (TRIALING, ACTIVE, or PAST_DUE) }
+    get:
+      summary: List Subscriptions (merchant, customer, status, plan filters + cursor)
+      responses:
+        "200": { description: Subscriptions page }
+  /v1/subscriptions/{id}:
+    get:
+      summary: Retrieve Subscription Detail
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Subscription state }
+  /v1/subscriptions/{id}/cancel:
+    post:
+      summary: Cancel Subscription (immediate or at period end)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Updated subscription }
+  /v1/subscriptions/{id}/pause:
+    post:
+      summary: Pause Subscription
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Paused subscription }
+  /v1/subscriptions/{id}/resume:
+    post:
+      summary: Resume Paused Subscription with Realigned Billing Period
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Resumed subscription }
+  /v1/subscriptions/{id}/change-plan:
+    post:
+      summary: Upgrade or Downgrade Plan (next_cycle or immediate exact minor-unit proration)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Plan change outcome }
+  /v1/subscriptions/{id}/invoices:
+    get:
+      summary: List Subscription Invoices
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Invoices page }
+  /v1/subscriptions/{id}/events:
+    get:
+      summary: Retrieve Immutable Subscription Lifecycle History
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Immutable subscription events }
+  /v1/invoices:
+    get:
+      summary: List Invoices (merchant or view=customer with date range & cursor)
+      responses:
+        "200": { description: Invoices page }
+  /v1/invoices/{id}:
+    get:
+      summary: Retrieve Immutable Invoice and Line Items
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Invoice and line items }
+  /v1/invoices/{id}/line-items:
+    get:
+      summary: Retrieve Invoice Line Items
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Invoice line items }
+  /v1/invoices/{id}/void:
+    post:
+      summary: Void Unpaid Invoice (PAID invoices cannot be voided)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Voided invoice }
+  /v1/billing/cycles:
+    get:
+      summary: List Canonical Billing Cycles
+      responses:
+        "200": { description: Billing cycles page }
+  /v1/billing/cycles/{id}:
+    get:
+      summary: Retrieve Billing Cycle
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Billing cycle }
+  /v1/billing/attempts:
+    get:
+      summary: List Billing Collection Attempts
+      responses:
+        "200": { description: Billing attempts list }
+  /v1/billing/summary:
+    get:
+      summary: Merchant Subscription Counts, Recurring MRR (Integer Minor Units), and Cycle Summary
+      responses:
+        "200": { description: Billing summary analytics }
+  /v1/admin/billing/jobs:
+    get:
+      summary: List Durable Billing Jobs (admin | reviewer)
+      responses:
+        "200": { description: Jobs list }
+  /v1/admin/billing/jobs/{id}:
+    get:
+      summary: Get Durable Billing Job (admin | reviewer)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Job status and fencing token }
+  /v1/admin/billing/jobs/{id}/retry:
+    post:
+      summary: Safely Retry Eligible Billing Job (admin only; blocks ambiguous outcomes)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Retried job }
+  /v1/admin/billing/health:
+    get:
+      summary: Inspect Scheduler Queue Depths & Expired Leases (admin | reviewer)
+      responses:
+        "200": { description: Scheduler health }
+  /v1/admin/billing/reconciliation:
+    get:
+      summary: Inspect Double-Entry Ledger & Invoice Settlement Invariants (admin | reviewer)
+      responses:
+        "200": { description: Reconciliation report }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
