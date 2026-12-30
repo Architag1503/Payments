@@ -69,7 +69,7 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 14},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 16},
 		{"auth", "AUTH_DATABASE_URL", "auth_app", 4},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
@@ -171,6 +171,10 @@ func TestNeonIntegration(t *testing.T) {
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE routing_policy_versions", "UPDATE routing_policy_versions SET change_reason = 'x'")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE circuit_breaker_events", "DELETE FROM circuit_breaker_events")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE audit_log", "UPDATE audit_log SET action = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE invoice_line_items", "UPDATE invoice_line_items SET description = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE invoice_line_items", "DELETE FROM invoice_line_items")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE billing_attempts", "UPDATE billing_attempts SET failure_code = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE subscription_events", "DELETE FROM subscription_events")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
 
 	// Verify INR & provider_clearing system accounts plus Milestone 3 table schemas exist on Neon.
@@ -199,6 +203,15 @@ func TestNeonIntegration(t *testing.T) {
 	).Scan(&m4Count); err != nil || m4Count != 10 {
 		t.Fatalf("wallet Milestone 4 tables = %d, want 10 (err=%v)", m4Count, err)
 	}
+	var m5Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('subscription_plans', 'subscription_prices', 'payment_authorizations', 'retry_policies', 'subscriptions', 'billing_cycles', 'billing_jobs', 'invoice_sequences', 'invoices', 'invoice_line_items', 'billing_attempts', 'subscription_events')`,
+	).Scan(&m5Count); err != nil || m5Count != 12 {
+		t.Fatalf("wallet Milestone 5 tables = %d, want 12 (err=%v)", m5Count, err)
+	}
+	t.Log("[PASS] Milestone 5 Neon subscription/billing tables & append-only grants verified")
 	var whInCount int
 	if err := pools["webhook"].QueryRow(ctx, `
 		SELECT count(*)::int FROM information_schema.tables

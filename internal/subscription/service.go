@@ -406,25 +406,14 @@ func (s *Service) CreateSubscription(
 	}
 
 	if idempotencyKey != "" {
-		existing, err := s.q().GetSubscriptionByIdemKey(ctx, walletdb.GetSubscriptionByIdemKeyParams{
-			MerchantID:     merchantID,
-			IdempotencyKey: idempotencyKey,
-		})
-		if err == nil {
-			if existing.PlanID != req.PlanID || existing.CustomerID != req.CustomerID {
-				return CreateSubscriptionDetail{}, false, idempotency.ErrKeyReused
-			}
-			var invPtr *Invoice
-			if rows, _, _ := s.ListInvoices(ctx, merchantID, false, InvoicesFilter{SubscriptionID: &existing.ID, Limit: 1}); len(rows) > 0 {
-				invPtr = &rows[0]
-			}
-			return CreateSubscriptionDetail{Subscription: toSubscription(existing), Invoice: invPtr}, true, nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
+		if detail, replayed, err := s.lookupCreateSubscriptionReplay(ctx, merchantID, req, idempotencyKey); err == nil {
+			return detail, replayed, nil
+		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return CreateSubscriptionDetail{}, false, err
 		}
 	}
 
+	errIdemRace := errors.New("subscription idempotency race")
 	now := s.nowUTC()
 	var subRow walletdb.Subscription
 	var planRow walletdb.SubscriptionPlan
@@ -526,6 +515,9 @@ func (s *Service) CreateSubscription(
 		if err != nil {
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+				if strings.Contains(pgErr.ConstraintName, "idem") {
+					return errIdemRace
+				}
 				if strings.Contains(pgErr.ConstraintName, "customer_plan") {
 					return ErrDuplicateActiveSub
 				}
@@ -616,12 +608,11 @@ func (s *Service) CreateSubscription(
 		return nil
 	})
 	if err != nil {
-		if idempotencyKey != "" && errors.Is(err, ErrDuplicateActiveSub) {
-			if existing, lookErr := s.q().GetSubscriptionByIdemKey(ctx, walletdb.GetSubscriptionByIdemKeyParams{
-				MerchantID:     merchantID,
-				IdempotencyKey: idempotencyKey,
-			}); lookErr == nil {
-				return CreateSubscriptionDetail{Subscription: toSubscription(existing)}, true, nil
+		if idempotencyKey != "" && (errors.Is(err, errIdemRace) || errors.Is(err, ErrDuplicateActiveSub)) {
+			if detail, replayed, lookErr := s.lookupCreateSubscriptionReplay(ctx, merchantID, req, idempotencyKey); lookErr == nil {
+				return detail, replayed, nil
+			} else if !errors.Is(lookErr, pgx.ErrNoRows) {
+				return CreateSubscriptionDetail{}, false, lookErr
 			}
 		}
 		return CreateSubscriptionDetail{}, false, err
@@ -659,6 +650,32 @@ func (s *Service) CreateSubscription(
 		}
 	}
 	return detail, false, nil
+}
+
+func (s *Service) lookupCreateSubscriptionReplay(
+	ctx context.Context,
+	merchantID uuid.UUID,
+	req CreateSubscriptionInput,
+	idempotencyKey string,
+) (CreateSubscriptionDetail, bool, error) {
+	if idempotencyKey == "" {
+		return CreateSubscriptionDetail{}, false, pgx.ErrNoRows
+	}
+	existing, err := s.q().GetSubscriptionByIdemKey(ctx, walletdb.GetSubscriptionByIdemKeyParams{
+		MerchantID:     merchantID,
+		IdempotencyKey: idempotencyKey,
+	})
+	if err != nil {
+		return CreateSubscriptionDetail{}, false, err
+	}
+	if existing.PlanID != req.PlanID || existing.CustomerID != req.CustomerID {
+		return CreateSubscriptionDetail{}, false, idempotency.ErrKeyReused
+	}
+	var invPtr *Invoice
+	if rows, _, _ := s.ListInvoices(ctx, merchantID, false, InvoicesFilter{SubscriptionID: &existing.ID, Limit: 1}); len(rows) > 0 {
+		invPtr = &rows[0]
+	}
+	return CreateSubscriptionDetail{Subscription: toSubscription(existing), Invoice: invPtr}, true, nil
 }
 
 // GetSubscription retrieves a subscription owned by merchant or customer (or ops role).

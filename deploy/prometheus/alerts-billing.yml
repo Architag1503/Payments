@@ -2,7 +2,16 @@ groups:
   - name: paynest_recurring_billing
     rules:
       - alert: BillingSchedulerDownOrNoRuns
-        expr: absent(job_runs_total{job="billing-scheduler"}) or sum(increase(job_runs_total{job="billing-scheduler", status="succeeded"}[10m])) == 0
+        expr: |
+          (absent(job_runs_total{exported_job="billing-scheduler"}) and absent(job_runs_total{job="billing-scheduler"}))
+          or
+          (
+            (
+              sum(increase(job_runs_total{exported_job="billing-scheduler", status="succeeded"}[10m]))
+              or
+              sum(increase(job_runs_total{job="billing-scheduler", status="succeeded"}[10m]))
+            ) == 0
+          )
         for: 5m
         labels:
           severity: critical
