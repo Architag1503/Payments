@@ -19,11 +19,13 @@ import (
 	"github.com/fiston-user/payments/internal/platform/idempotency"
 	"github.com/fiston-user/payments/internal/platform/telemetry"
 	"github.com/fiston-user/payments/internal/provider"
+	"github.com/fiston-user/payments/internal/routing"
 	"github.com/fiston-user/payments/internal/wallet"
 	"github.com/fiston-user/payments/internal/wallet/walletdb"
 	"github.com/fiston-user/payments/internal/wallet/walletevents"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"go.opentelemetry.io/otel"
@@ -53,12 +55,13 @@ var (
 	}, []string{"method", "status"})
 )
 
-// Config configures the Milestone 3 checkout Service.
+// Config configures the Milestone 3/4 checkout Service.
 type Config struct {
 	WalletStore         *wallet.Store
 	WalletService       *wallet.Service
 	Keys                *idempotency.Store
 	Providers           *provider.Registry
+	Router              *routing.Service
 	Assets              *wallet.AssetService
 	Authenticator       WalletAuthenticator
 	PublicBaseURL       string
@@ -81,6 +84,7 @@ type Service struct {
 	wallet       *wallet.Service
 	keys         *idempotency.Store
 	providers    *provider.Registry
+	router       *routing.Service
 	assets       *wallet.AssetService
 	auth         WalletAuthenticator
 	baseURL      string
@@ -115,6 +119,9 @@ func NewService(cfg Config) *Service {
 		policy = provider.DefaultPolicy()
 	}
 	reg := cfg.Providers
+	if reg == nil && cfg.Router != nil {
+		reg = cfg.Router.Registry()
+	}
 	if reg == nil {
 		reg = provider.NewRegistry()
 	}
@@ -127,6 +134,7 @@ func NewService(cfg Config) *Service {
 		wallet:       cfg.WalletService,
 		keys:         cfg.Keys,
 		providers:    reg,
+		router:       cfg.Router,
 		assets:       cfg.Assets,
 		auth:         cfg.Authenticator,
 		baseURL:      baseURL,
@@ -860,13 +868,16 @@ func (s *Service) GetHostedCheckoutViewByToken(ctx context.Context, rawToken str
 }
 
 // PaySessionInput initiates payment for a Checkout Session using Paynest Wallet
-// or a configured external PaymentProvider.
+// or a routed external PaymentProvider.
 type PaySessionInput struct {
-	PaymentMethod string     `json:"payment_method"`
-	WalletID      *uuid.UUID `json:"wallet_id,omitempty"`
-	Scenario      string     `json:"scenario,omitempty"` // deterministic Sandbox mode: success|fail|pending|timeout
-	CustomerEmail string     `json:"customer_email,omitempty"`
-	CustomerName  string     `json:"customer_name,omitempty"`
+	PaymentMethod      string            `json:"payment_method"`
+	WalletID           *uuid.UUID        `json:"wallet_id,omitempty"`
+	Region             string            `json:"region,omitempty"`
+	RiskClassification string            `json:"risk_classification,omitempty"`
+	Scenario           string            `json:"scenario,omitempty"`           // deterministic Sandbox mode
+	ProviderScenarios  map[string]string `json:"provider_scenarios,omitempty"` // per-provider Sandbox fault injection (dev/test only)
+	CustomerEmail      string            `json:"customer_email,omitempty"`
+	CustomerName       string            `json:"customer_name,omitempty"`
 }
 
 // PaySession executes payment against sessionID using Paynest Wallet or an external provider.
@@ -1150,6 +1161,9 @@ func (s *Service) executeProviderPayment(
 	idempotencyKey string,
 	req PaySessionInput,
 ) (Payment, bool, error) {
+	if s.router != nil {
+		return s.executeRoutedProviderPayment(ctx, customerID, sessionID, idempotencyKey, req)
+	}
 	if idempotencyKey != "" {
 		existing, err := s.lookupPaymentBySessionAndKey(ctx, sessionID, idempotencyKey)
 		if err == nil {
@@ -1359,19 +1373,42 @@ func (s *Service) VerifyPayment(ctx context.Context, paymentID uuid.UUID, scenar
 	var out walletdb.Payment
 	err = s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		for _, a := range attempts {
-			if _, err := q.InsertProviderAttempt(ctx, walletdb.InsertProviderAttemptParams{
-				PaymentID:         row.ID,
-				Provider:          prov.Name(),
-				Operation:         "verify_payment",
-				AttemptNumber:     int32(a.AttemptNumber),
-				RequestReference:  row.ProviderReference,
-				ResponseReference: a.ResponseReference,
-				Status:            a.Status,
-				ErrorCode:         a.ErrorCode,
-				ErrorMessage:      a.ErrorMessage,
-				LatencyMs:         int32(a.LatencyMs),
+			var completed pgtype.Timestamptz
+			if !a.CompletedAt.IsZero() {
+				completed = pgtype.Timestamptz{Time: a.CompletedAt, Valid: true}
+			}
+			started := a.StartedAt
+			if started.IsZero() {
+				started = time.Now().UTC()
+			}
+			if _, err := q.InsertRoutingProviderAttempt(ctx, walletdb.InsertRoutingProviderAttemptParams{
+				PaymentID:           row.ID,
+				RoutingDecisionID:   row.RoutingDecisionID,
+				Provider:            prov.Name(),
+				Operation:           "verify_payment",
+				AttemptNumber:       row.AttemptCount + int32(a.AttemptNumber),
+				RequestReference:    row.ProviderReference,
+				ResponseReference:   a.ResponseReference,
+				Status:              a.Status,
+				ErrorCode:           a.ErrorCode,
+				ErrorMessage:        provider.RedactSensitive(a.ErrorMessage),
+				ErrorClassification: string(a.FailureClass),
+				IdempotencyKey:      fmt.Sprintf("%s:%s:verify:%d", row.ID, prov.Name(), row.AttemptCount+int32(a.AttemptNumber)),
+				RequestFingerprint:  row.ID.String() + ":verify",
+				ResponseMetadata:    []byte(`{}`),
+				LatencyMs:           int32(a.LatencyMs),
+				StartedAt:           started,
+				CompletedAt:         completed,
 			}); err != nil {
 				return err
+			}
+			if s.router != nil {
+				s.router.RecordOutcome(ctx, prov.Name(), row.PaymentMethod, row.Currency, a, verifyErr)
+			}
+		}
+		if len(attempts) > 0 {
+			if _, uErr := tx.Exec(ctx, `UPDATE payments SET attempt_count = attempt_count + $2, updated_at = now() WHERE id = $1`, row.ID, int32(len(attempts))); uErr != nil {
+				return uErr
 			}
 		}
 		if verifyErr != nil {
@@ -1397,6 +1434,23 @@ func (s *Service) VerifyPayment(ctx context.Context, paymentID uuid.UUID, scenar
 			out, err = s.failPaymentTx(ctx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, actorType, actorID)
 			return err
 		default:
+			if locked.Status == string(StateProcessing) && res.ProviderReference != "" {
+				pendingRow, pErr := q.UpdatePaymentPending(ctx, walletdb.UpdatePaymentPendingParams{
+					ID:                locked.ID,
+					ProviderReference: res.ProviderReference,
+				})
+				if pErr != nil {
+					return pErr
+				}
+				if _, cErr := tx.Exec(ctx, `UPDATE payments SET failure_code = '', failure_reason = '' WHERE id = $1`, locked.ID); cErr != nil {
+					return cErr
+				}
+				pendingRow.FailureCode = ""
+				pendingRow.FailureReason = ""
+				_ = s.appendStateEvent(ctx, q, locked.ID, locked.Status, string(StatePending), actorType, actorID, "ambiguous outcome resolved to pending")
+				out = pendingRow
+				return nil
+			}
 			out = locked
 			return nil
 		}
@@ -1415,6 +1469,15 @@ func (s *Service) HandleProviderEvent(ctx context.Context, evt provider.WebhookE
 			Provider:          evt.Provider,
 			ProviderReference: evt.ProviderReference,
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			if pid, ok := extractTrailingUUID(evt.ProviderReference); ok {
+				ambRow, ambErr := lockAmbiguousProcessingPaymentTx(ctx, tx, pid, evt.Provider)
+				if ambErr == nil {
+					locked = ambRow
+					err = nil
+				}
+			}
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrPaymentNotFound
 		}
@@ -1438,6 +1501,9 @@ func (s *Service) HandleProviderEvent(ctx context.Context, evt provider.WebhookE
 			}
 			if evt.Currency != "" && evt.Currency != locked.Currency {
 				return ErrAmountMismatch
+			}
+			if s.router != nil {
+				s.router.Circuits().RecordSuccess(ctx, evt.Provider)
 			}
 			_, err = s.settleProviderPaymentTx(ctx, tx, q, locked, evt.ProviderReference, "provider_webhook", evt.EventID)
 			return err
@@ -1705,7 +1771,7 @@ func (s *Service) lookupPaymentBySessionAndKey(ctx context.Context, sessionID uu
 		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
 		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
 		       status, failure_code, failure_reason, idempotency_key, trace_context,
-		       created_at, updated_at, settled_at
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
 		FROM payments
 		WHERE checkout_session_id = $1 AND idempotency_key = $2
 		ORDER BY created_at DESC LIMIT 1`,
@@ -1715,7 +1781,7 @@ func (s *Service) lookupPaymentBySessionAndKey(ctx context.Context, sessionID uu
 		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
 		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
 		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
-		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
 	)
 	if err != nil {
 		return Payment{}, err
@@ -1731,7 +1797,7 @@ func (s *Service) GetPaymentByProviderRef(ctx context.Context, providerName, ref
 		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
 		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
 		       status, failure_code, failure_reason, idempotency_key, trace_context,
-		       created_at, updated_at, settled_at
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
 		FROM payments
 		WHERE provider = $1 AND provider_reference = $2`,
 		providerName, ref,
@@ -1740,7 +1806,7 @@ func (s *Service) GetPaymentByProviderRef(ctx context.Context, providerName, ref
 		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
 		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
 		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
-		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Payment{}, ErrPaymentNotFound
@@ -1749,6 +1815,70 @@ func (s *Service) GetPaymentByProviderRef(ctx context.Context, providerName, ref
 		return Payment{}, err
 	}
 	return toPayment(row), nil
+}
+
+// GetPaymentByAnyProviderRef looks up a payment across providers by provider_reference
+// (used by the hosted sandbox confirmation UI for multi-provider sandboxes).
+func (s *Service) GetPaymentByAnyProviderRef(ctx context.Context, ref string) (Payment, error) {
+	var row walletdb.Payment
+	err := s.store.Pool().QueryRow(ctx, `
+		SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id,
+		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
+		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
+		       status, failure_code, failure_reason, idempotency_key, trace_context,
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+		FROM payments
+		WHERE provider_reference = $1
+		ORDER BY created_at DESC LIMIT 1`,
+		ref,
+	).Scan(
+		&row.ID, &row.PaymentLinkID, &row.CheckoutSessionID, &row.MerchantID, &row.MerchantWalletID,
+		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
+		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
+		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Payment{}, ErrPaymentNotFound
+	}
+	if err != nil {
+		return Payment{}, err
+	}
+	return toPayment(row), nil
+}
+
+func extractTrailingUUID(ref string) (uuid.UUID, bool) {
+	idx := strings.LastIndex(ref, "_")
+	if idx < 0 || idx+1 >= len(ref) {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(ref[idx+1:])
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func lockAmbiguousProcessingPaymentTx(ctx context.Context, tx pgx.Tx, paymentID uuid.UUID, prov string) (walletdb.Payment, error) {
+	var row walletdb.Payment
+	err := tx.QueryRow(ctx, `
+		SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id,
+		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
+		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
+		       status, failure_code, failure_reason, idempotency_key, trace_context,
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+		FROM payments
+		WHERE id = $1 AND provider = $2 AND status = 'PROCESSING' AND provider_reference = ''
+		FOR UPDATE`,
+		paymentID, prov,
+	).Scan(
+		&row.ID, &row.PaymentLinkID, &row.CheckoutSessionID, &row.MerchantID, &row.MerchantWalletID,
+		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
+		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
+		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
+	)
+	return row, err
 }
 
 // RawTokenForSession re-validates whether a token matches sessionID when needed by sandbox return URL.

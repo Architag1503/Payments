@@ -114,6 +114,9 @@ type Payment struct {
 	Provider              string     `json:"provider"`
 	ProviderReference     string     `json:"provider_reference,omitempty"`
 	ProviderActionURL     string     `json:"provider_action_url,omitempty"`
+	Region                string     `json:"region,omitempty"`
+	RoutingDecisionID     *uuid.UUID `json:"routing_decision_id,omitempty"`
+	AttemptCount          int32      `json:"attempt_count,omitempty"`
 	InternalTransactionID *uuid.UUID `json:"internal_transaction_id,omitempty"`
 	ReceiptAssetID        *uuid.UUID `json:"receipt_asset_id,omitempty"`
 	Status                string     `json:"status"`
@@ -139,18 +142,21 @@ type PaymentStateEvent struct {
 
 // ProviderAttempt records an external provider call latency and result.
 type ProviderAttempt struct {
-	ID                int64     `json:"id"`
-	PaymentID         uuid.UUID `json:"payment_id"`
-	Provider          string    `json:"provider"`
-	Operation         string    `json:"operation"`
-	AttemptNumber     int32     `json:"attempt_number"`
-	RequestReference  string    `json:"request_reference,omitempty"`
-	ResponseReference string    `json:"response_reference,omitempty"`
-	Status            string    `json:"status"`
-	ErrorCode         string    `json:"error_code,omitempty"`
-	ErrorMessage      string    `json:"error_message,omitempty"`
-	LatencyMs         int32     `json:"latency_ms"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                  int64      `json:"id"`
+	PaymentID           uuid.UUID  `json:"payment_id"`
+	RoutingDecisionID   *uuid.UUID `json:"routing_decision_id,omitempty"`
+	Provider            string     `json:"provider"`
+	Operation           string     `json:"operation"`
+	AttemptNumber       int32      `json:"attempt_number"`
+	RequestReference    string     `json:"request_reference,omitempty"`
+	ResponseReference   string     `json:"response_reference,omitempty"`
+	Status              string     `json:"status"`
+	ErrorCode           string     `json:"error_code,omitempty"`
+	ErrorMessage        string     `json:"error_message,omitempty"`
+	ErrorClassification string     `json:"error_classification,omitempty"`
+	IdempotencyKey      string     `json:"idempotency_key,omitempty"`
+	LatencyMs           int32      `json:"latency_ms"`
+	CreatedAt           time.Time  `json:"created_at"`
 }
 
 // PaymentDetail bundles a payment record with its transition audit trail and provider attempts.
@@ -281,6 +287,9 @@ func toPayment(row walletdb.Payment) Payment {
 		Provider:              row.Provider,
 		ProviderReference:     row.ProviderReference,
 		ProviderActionURL:     row.ProviderActionUrl,
+		Region:                row.Region,
+		RoutingDecisionID:     row.RoutingDecisionID,
+		AttemptCount:          row.AttemptCount,
 		InternalTransactionID: row.InternalTransactionID,
 		ReceiptAssetID:        row.ReceiptAssetID,
 		Status:                row.Status,
@@ -312,17 +321,20 @@ func toStateEvent(row walletdb.PaymentStateEvent) PaymentStateEvent {
 
 func toProviderAttempt(row walletdb.ProviderAttempt) ProviderAttempt {
 	return ProviderAttempt{
-		ID:                row.ID,
-		PaymentID:         row.PaymentID,
-		Provider:          row.Provider,
-		Operation:         row.Operation,
-		AttemptNumber:     row.AttemptNumber,
-		RequestReference:  row.RequestReference,
-		ResponseReference: row.ResponseReference,
-		Status:            row.Status,
-		ErrorCode:         row.ErrorCode,
-		ErrorMessage:      row.ErrorMessage,
-		LatencyMs:         row.LatencyMs,
-		CreatedAt:         row.CreatedAt,
+		ID:                  row.ID,
+		PaymentID:           row.PaymentID,
+		RoutingDecisionID:   row.RoutingDecisionID,
+		Provider:            row.Provider,
+		Operation:           row.Operation,
+		AttemptNumber:       row.AttemptNumber,
+		RequestReference:    row.RequestReference,
+		ResponseReference:   row.ResponseReference,
+		Status:              row.Status,
+		ErrorCode:           row.ErrorCode,
+		ErrorMessage:        row.ErrorMessage,
+		ErrorClassification: row.ErrorClassification,
+		IdempotencyKey:      row.IdempotencyKey,
+		LatencyMs:           row.LatencyMs,
+		CreatedAt:           row.CreatedAt,
 	}
 }

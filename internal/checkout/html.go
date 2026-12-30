@@ -319,7 +319,7 @@ func (h *Handler) htmlCheckoutCancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) htmlSandboxPage(w http.ResponseWriter, r *http.Request) {
 	ref := r.PathValue("provider_ref")
-	p, err := h.svc.GetPaymentByProviderRef(r.Context(), "sandbox", ref)
+	p, err := h.svc.GetPaymentByAnyProviderRef(r.Context(), ref)
 	if err != nil {
 		writeHTMLError(w, http.StatusNotFound, "Sandbox Session Not Found", "Unknown payment reference.")
 		return
@@ -348,7 +348,7 @@ func (h *Handler) htmlSandboxPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) htmlSandboxComplete(w http.ResponseWriter, r *http.Request) {
 	ref := r.PathValue("provider_ref")
-	p, err := h.svc.GetPaymentByProviderRef(r.Context(), "sandbox", ref)
+	p, err := h.svc.GetPaymentByAnyProviderRef(r.Context(), ref)
 	if err != nil {
 		writeHTMLError(w, http.StatusNotFound, "Sandbox Session Not Found", "Unknown payment reference.")
 		return

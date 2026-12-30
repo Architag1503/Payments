@@ -326,6 +326,11 @@ func (s *Service) ExpirationJob(logger *slog.Logger) func(context.Context) (any,
 			return summary, err
 		}
 
+		// Reconcile any PROCESSING payments with ambiguous/unknown upstream attempts first.
+		if recCount, recErr := s.ReconcileAmbiguousPayments(ctx); recErr == nil && recCount > 0 {
+			summary["ambiguous_resolved"] = recCount
+		}
+
 		// Inspect stale open external payments (outside DB locks while checking provider).
 		staleRows, err := s.q().ListStaleOpenPayments(ctx, walletdb.ListStaleOpenPaymentsParams{
 			OlderThan: time.Now().UTC().Add(-s.staleTimeout),
@@ -353,6 +358,23 @@ func (s *Service) ExpirationJob(logger *slog.Logger) func(context.Context) (any,
 		logger.DebugContext(ctx, "checkout expiration sweep finished", "summary", summary)
 		return summary, nil
 	}
+}
+
+// ReconcileAmbiguousPayments probes PROCESSING payments with unknown provider outcomes
+// using the original payment's VerifyPayment/FetchPayment flow — never creating duplicate charges.
+func (s *Service) ReconcileAmbiguousPayments(ctx context.Context) (int, error) {
+	rows, err := s.q().ListAmbiguousProcessingPayments(ctx, 50)
+	if err != nil {
+		return 0, err
+	}
+	resolved := 0
+	for _, p := range rows {
+		res, verErr := s.VerifyPayment(ctx, p.ID, "", "system_job", "ambiguous_reconcile")
+		if verErr == nil && (res.Status == string(StateSucceeded) || res.Status == string(StateFailed) || res.Status == string(StatePending)) {
+			resolved++
+		}
+	}
+	return resolved, nil
 }
 
 func (s *Service) expirePayment(ctx context.Context, paymentID uuid.UUID) error {
