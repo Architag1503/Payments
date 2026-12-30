@@ -922,7 +922,7 @@ func (q *Queries) ListActiveRoutingPolicies(ctx context.Context, merchantID uuid
 }
 
 const listAmbiguousProcessingPayments = `-- name: ListAmbiguousProcessingPayments :many
-SELECT p.id, p.payment_link_id, p.checkout_session_id, p.merchant_id, p.merchant_wallet_id, p.customer_id, p.payer_wallet_id, p.amount, p.currency, p.payment_method, p.provider, p.provider_reference, p.provider_action_url, p.internal_transaction_id, p.receipt_asset_id, p.status, p.failure_code, p.failure_reason, p.idempotency_key, p.trace_context, p.created_at, p.updated_at, p.settled_at, p.region, p.routing_decision_id, p.attempt_count
+SELECT p.id, p.payment_link_id, p.checkout_session_id, p.merchant_id, p.merchant_wallet_id, p.customer_id, p.payer_wallet_id, p.amount, p.currency, p.payment_method, p.provider, p.provider_reference, p.provider_action_url, p.internal_transaction_id, p.receipt_asset_id, p.status, p.failure_code, p.failure_reason, p.idempotency_key, p.trace_context, p.created_at, p.updated_at, p.settled_at, p.region, p.routing_decision_id, p.attempt_count, p.subscription_id, p.billing_cycle_id, p.invoice_id, p.payment_authorization_id
 FROM payments p
 WHERE p.status = 'PROCESSING'
   AND p.payment_method <> 'paynest_wallet'
@@ -970,6 +970,10 @@ func (q *Queries) ListAmbiguousProcessingPayments(ctx context.Context, batchSize
 			&i.Region,
 			&i.RoutingDecisionID,
 			&i.AttemptCount,
+			&i.SubscriptionID,
+			&i.BillingCycleID,
+			&i.InvoiceID,
+			&i.PaymentAuthorizationID,
 		); err != nil {
 			return nil, err
 		}
@@ -1684,7 +1688,7 @@ SET provider = $1,
     region = CASE WHEN $4::text <> '' THEN $4::text ELSE region END,
     updated_at = now()
 WHERE id = $5
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type UpdatePaymentRoutingSelectionParams struct {
@@ -1731,6 +1735,10 @@ func (q *Queries) UpdatePaymentRoutingSelection(ctx context.Context, arg UpdateP
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }

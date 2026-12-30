@@ -94,6 +94,7 @@ var (
 	ErrUnsupportedCurrency   = errors.New("currency not supported by provider")
 	ErrUnsupportedRegion     = errors.New("region not supported by provider")
 	ErrAmountOutOfBounds     = errors.New("amount outside provider capability bounds")
+	ErrRecurringNotSupported = errors.New("recurring payments are not supported by this provider")
 	ErrMissingMerchantAcct   = errors.New("merchant account not configured for provider")
 	ErrRefundNotSupported    = errors.New("refunds are not supported by this provider")
 	ErrInvalidSignature      = errors.New("invalid provider webhook signature")
@@ -166,7 +167,8 @@ func classifySentinel(err error) FailureClass {
 	case errors.Is(err, ErrProviderDeclined):
 		return FailureCustomerDecline
 	case errors.Is(err, ErrUnsupportedMethod), errors.Is(err, ErrUnsupportedCurrency),
-		errors.Is(err, ErrUnsupportedRegion), errors.Is(err, ErrAmountOutOfBounds):
+		errors.Is(err, ErrUnsupportedRegion), errors.Is(err, ErrAmountOutOfBounds),
+		errors.Is(err, ErrRecurringNotSupported):
 		return FailureInvalidRequest
 	case errors.Is(err, ErrProviderTransient):
 		return FailureConnection
@@ -249,6 +251,7 @@ type EligibilityCheck struct {
 	Amount             int64
 	Environment        string
 	HasMerchantAccount bool
+	RequiresRecurring  bool
 }
 
 // ValidateEligibility verifies every hard capability constraint before routing scores are calculated.
@@ -261,6 +264,9 @@ func (c ProviderCapabilities) ValidateEligibility(req EligibilityCheck) error {
 	}
 	if c.MerchantAccountRequired && !req.HasMerchantAccount {
 		return ErrMissingMerchantAcct
+	}
+	if req.RequiresRecurring && !c.SupportsRecurring {
+		return ErrRecurringNotSupported
 	}
 	method := strings.ToLower(strings.TrimSpace(req.Method))
 	if !containsFold(c.SupportedMethods, method) {
@@ -305,7 +311,10 @@ type CreateCheckoutRequest struct {
 	SessionID          uuid.UUID
 	PaymentLinkID      uuid.UUID
 	MerchantID         uuid.UUID
+	CustomerID         *uuid.UUID
 	MerchantAccountRef string
+	AuthorizationRef   string // authorized recurring payment token or mandate reference
+	Recurring          bool
 	Amount             int64
 	Currency           string
 	PaymentMethod      string

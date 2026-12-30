@@ -200,6 +200,65 @@ type AuditLog struct {
 	TraceID   string    `json:"trace_id"`
 }
 
+type BillingAttempt struct {
+	ID                    uuid.UUID          `json:"id"`
+	BillingCycleID        uuid.UUID          `json:"billing_cycle_id"`
+	InvoiceID             uuid.UUID          `json:"invoice_id"`
+	PaymentID             *uuid.UUID         `json:"payment_id"`
+	AttemptNumber         int32              `json:"attempt_number"`
+	AuthorizationID       uuid.UUID          `json:"authorization_id"`
+	ProviderCode          string             `json:"provider_code"`
+	ProviderReference     string             `json:"provider_reference"`
+	Outcome               string             `json:"outcome"`
+	FailureClassification string             `json:"failure_classification"`
+	FailureCode           string             `json:"failure_code"`
+	FailureReason         string             `json:"failure_reason"`
+	IdempotencyKey        string             `json:"idempotency_key"`
+	NextRetryAt           pgtype.Timestamptz `json:"next_retry_at"`
+	CreatedAt             time.Time          `json:"created_at"`
+}
+
+type BillingCycle struct {
+	ID               uuid.UUID          `json:"id"`
+	SubscriptionID   uuid.UUID          `json:"subscription_id"`
+	MerchantID       uuid.UUID          `json:"merchant_id"`
+	CustomerID       uuid.UUID          `json:"customer_id"`
+	CycleKey         string             `json:"cycle_key"`
+	PeriodStart      time.Time          `json:"period_start"`
+	PeriodEnd        time.Time          `json:"period_end"`
+	BillingType      string             `json:"billing_type"`
+	ScheduledAt      time.Time          `json:"scheduled_at"`
+	Status           string             `json:"status"`
+	InvoiceID        *uuid.UUID         `json:"invoice_id"`
+	PaymentID        *uuid.UUID         `json:"payment_id"`
+	AttemptCount     int32              `json:"attempt_count"`
+	MaxAttempts      int32              `json:"max_attempts"`
+	NextRetryAt      pgtype.Timestamptz `json:"next_retry_at"`
+	LastErrorClass   string             `json:"last_error_class"`
+	LastErrorMessage string             `json:"last_error_message"`
+	IdempotencyKey   string             `json:"idempotency_key"`
+	CompletedAt      pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+type BillingJob struct {
+	ID                      uuid.UUID          `json:"id"`
+	BillingCycleID          uuid.UUID          `json:"billing_cycle_id"`
+	SubscriptionID          uuid.UUID          `json:"subscription_id"`
+	MerchantID              uuid.UUID          `json:"merchant_id"`
+	Status                  string             `json:"status"`
+	AvailableAt             time.Time          `json:"available_at"`
+	LeaseOwner              string             `json:"lease_owner"`
+	LeaseExpiresAt          pgtype.Timestamptz `json:"lease_expires_at"`
+	FencingToken            int64              `json:"fencing_token"`
+	Attempts                int32              `json:"attempts"`
+	LastErrorClassification string             `json:"last_error_classification"`
+	LastError               string             `json:"last_error"`
+	CreatedAt               time.Time          `json:"created_at"`
+	UpdatedAt               time.Time          `json:"updated_at"`
+}
+
 type CheckoutSession struct {
 	ID             uuid.UUID          `json:"id"`
 	PaymentLinkID  uuid.UUID          `json:"payment_link_id"`
@@ -280,6 +339,56 @@ type IdempotencyKey struct {
 	ExpiresAt    time.Time          `json:"expires_at"`
 }
 
+type Invoice struct {
+	ID              uuid.UUID          `json:"id"`
+	MerchantID      uuid.UUID          `json:"merchant_id"`
+	CustomerID      uuid.UUID          `json:"customer_id"`
+	SubscriptionID  uuid.UUID          `json:"subscription_id"`
+	BillingCycleID  uuid.UUID          `json:"billing_cycle_id"`
+	InvoiceNumber   string             `json:"invoice_number"`
+	Currency        string             `json:"currency"`
+	SubtotalMinor   int64              `json:"subtotal_minor"`
+	DiscountMinor   int64              `json:"discount_minor"`
+	TaxMinor        int64              `json:"tax_minor"`
+	TotalMinor      int64              `json:"total_minor"`
+	AmountPaidMinor int64              `json:"amount_paid_minor"`
+	AmountDueMinor  int64              `json:"amount_due_minor"`
+	Status          string             `json:"status"`
+	PlanSnapshot    []byte             `json:"plan_snapshot"`
+	IssueDate       time.Time          `json:"issue_date"`
+	DueDate         time.Time          `json:"due_date"`
+	PeriodStart     time.Time          `json:"period_start"`
+	PeriodEnd       time.Time          `json:"period_end"`
+	PaidAt          pgtype.Timestamptz `json:"paid_at"`
+	VoidedAt        pgtype.Timestamptz `json:"voided_at"`
+	VoidReason      string             `json:"void_reason"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
+}
+
+type InvoiceLineItem struct {
+	ID              uuid.UUID `json:"id"`
+	InvoiceID       uuid.UUID `json:"invoice_id"`
+	LineType        string    `json:"line_type"`
+	Description     string    `json:"description"`
+	Quantity        int32     `json:"quantity"`
+	UnitAmountMinor int64     `json:"unit_amount_minor"`
+	SubtotalMinor   int64     `json:"subtotal_minor"`
+	DiscountMinor   int64     `json:"discount_minor"`
+	TaxMinor        int64     `json:"tax_minor"`
+	TotalMinor      int64     `json:"total_minor"`
+	Currency        string    `json:"currency"`
+	PeriodStart     time.Time `json:"period_start"`
+	PeriodEnd       time.Time `json:"period_end"`
+	Metadata        []byte    `json:"metadata"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+type InvoiceSequence struct {
+	MerchantID uuid.UUID `json:"merchant_id"`
+	LastSeq    int64     `json:"last_seq"`
+}
+
 type JobRun struct {
 	ID         int64              `json:"id"`
 	Job        string             `json:"job"`
@@ -301,32 +410,36 @@ type Outbox struct {
 }
 
 type Payment struct {
-	ID                    uuid.UUID              `json:"id"`
-	PaymentLinkID         uuid.UUID              `json:"payment_link_id"`
-	CheckoutSessionID     uuid.UUID              `json:"checkout_session_id"`
-	MerchantID            uuid.UUID              `json:"merchant_id"`
-	MerchantWalletID      uuid.UUID              `json:"merchant_wallet_id"`
-	CustomerID            *uuid.UUID             `json:"customer_id"`
-	PayerWalletID         *uuid.UUID             `json:"payer_wallet_id"`
-	Amount                int64                  `json:"amount"`
-	Currency              string                 `json:"currency"`
-	PaymentMethod         string                 `json:"payment_method"`
-	Provider              string                 `json:"provider"`
-	ProviderReference     string                 `json:"provider_reference"`
-	ProviderActionUrl     string                 `json:"provider_action_url"`
-	InternalTransactionID *uuid.UUID             `json:"internal_transaction_id"`
-	ReceiptAssetID        *uuid.UUID             `json:"receipt_asset_id"`
-	Status                string                 `json:"status"`
-	FailureCode           string                 `json:"failure_code"`
-	FailureReason         string                 `json:"failure_reason"`
-	IdempotencyKey        string                 `json:"idempotency_key"`
-	TraceContext          propagation.MapCarrier `json:"trace_context"`
-	CreatedAt             time.Time              `json:"created_at"`
-	UpdatedAt             time.Time              `json:"updated_at"`
-	SettledAt             pgtype.Timestamptz     `json:"settled_at"`
-	Region                string                 `json:"region"`
-	RoutingDecisionID     *uuid.UUID             `json:"routing_decision_id"`
-	AttemptCount          int32                  `json:"attempt_count"`
+	ID                     uuid.UUID              `json:"id"`
+	PaymentLinkID          *uuid.UUID             `json:"payment_link_id"`
+	CheckoutSessionID      *uuid.UUID             `json:"checkout_session_id"`
+	MerchantID             uuid.UUID              `json:"merchant_id"`
+	MerchantWalletID       uuid.UUID              `json:"merchant_wallet_id"`
+	CustomerID             *uuid.UUID             `json:"customer_id"`
+	PayerWalletID          *uuid.UUID             `json:"payer_wallet_id"`
+	Amount                 int64                  `json:"amount"`
+	Currency               string                 `json:"currency"`
+	PaymentMethod          string                 `json:"payment_method"`
+	Provider               string                 `json:"provider"`
+	ProviderReference      string                 `json:"provider_reference"`
+	ProviderActionUrl      string                 `json:"provider_action_url"`
+	InternalTransactionID  *uuid.UUID             `json:"internal_transaction_id"`
+	ReceiptAssetID         *uuid.UUID             `json:"receipt_asset_id"`
+	Status                 string                 `json:"status"`
+	FailureCode            string                 `json:"failure_code"`
+	FailureReason          string                 `json:"failure_reason"`
+	IdempotencyKey         string                 `json:"idempotency_key"`
+	TraceContext           propagation.MapCarrier `json:"trace_context"`
+	CreatedAt              time.Time              `json:"created_at"`
+	UpdatedAt              time.Time              `json:"updated_at"`
+	SettledAt              pgtype.Timestamptz     `json:"settled_at"`
+	Region                 string                 `json:"region"`
+	RoutingDecisionID      *uuid.UUID             `json:"routing_decision_id"`
+	AttemptCount           int32                  `json:"attempt_count"`
+	SubscriptionID         *uuid.UUID             `json:"subscription_id"`
+	BillingCycleID         *uuid.UUID             `json:"billing_cycle_id"`
+	InvoiceID              *uuid.UUID             `json:"invoice_id"`
+	PaymentAuthorizationID *uuid.UUID             `json:"payment_authorization_id"`
 }
 
 type PaymentAsset struct {
@@ -344,6 +457,27 @@ type PaymentAsset struct {
 	CreatedAt   time.Time          `json:"created_at"`
 	UploadedAt  pgtype.Timestamptz `json:"uploaded_at"`
 	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type PaymentAuthorization struct {
+	ID                  uuid.UUID          `json:"id"`
+	MerchantID          uuid.UUID          `json:"merchant_id"`
+	CustomerID          uuid.UUID          `json:"customer_id"`
+	CustomerEmail       string             `json:"customer_email"`
+	PaymentMethod       string             `json:"payment_method"`
+	ProviderCode        string             `json:"provider_code"`
+	ProviderTokenRef    string             `json:"provider_token_ref"`
+	WalletID            *uuid.UUID         `json:"wallet_id"`
+	Currency            string             `json:"currency"`
+	RecurringAuthorized bool               `json:"recurring_authorized"`
+	ConsentScope        string             `json:"consent_scope"`
+	ConsentGivenAt      pgtype.Timestamptz `json:"consent_given_at"`
+	Status              string             `json:"status"`
+	ExpiresAt           pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt           pgtype.Timestamptz `json:"revoked_at"`
+	Metadata            []byte             `json:"metadata"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
 }
 
 type PaymentLink struct {
@@ -491,6 +625,22 @@ type ProviderHealthSnapshot struct {
 	UpdatedAt           time.Time          `json:"updated_at"`
 }
 
+type RetryPolicy struct {
+	ID                  uuid.UUID  `json:"id"`
+	Name                string     `json:"name"`
+	Scope               string     `json:"scope"`
+	MerchantID          *uuid.UUID `json:"merchant_id"`
+	RetryOffsetsSeconds []int32    `json:"retry_offsets_seconds"`
+	MaxRetries          int32      `json:"max_retries"`
+	GracePeriodSeconds  int32      `json:"grace_period_seconds"`
+	FinalAction         string     `json:"final_action"`
+	Configuration       []byte     `json:"configuration"`
+	Version             int32      `json:"version"`
+	Active              bool       `json:"active"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
 type RoutingDecision struct {
 	ID                    uuid.UUID   `json:"id"`
 	PaymentID             uuid.UUID   `json:"payment_id"`
@@ -540,6 +690,96 @@ type RoutingPolicyVersion struct {
 	ChangedBy    string    `json:"changed_by"`
 	ChangeReason string    `json:"change_reason"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+type Subscription struct {
+	ID                       uuid.UUID          `json:"id"`
+	MerchantID               uuid.UUID          `json:"merchant_id"`
+	MerchantWalletID         uuid.UUID          `json:"merchant_wallet_id"`
+	CustomerID               uuid.UUID          `json:"customer_id"`
+	CustomerEmail            string             `json:"customer_email"`
+	CustomerName             string             `json:"customer_name"`
+	PlanID                   uuid.UUID          `json:"plan_id"`
+	PriceVersionID           uuid.UUID          `json:"price_version_id"`
+	Status                   string             `json:"status"`
+	Currency                 string             `json:"currency"`
+	AmountMinor              int64              `json:"amount_minor"`
+	BillingInterval          string             `json:"billing_interval"`
+	IntervalCount            int32              `json:"interval_count"`
+	BillingAnchorDay         int32              `json:"billing_anchor_day"`
+	BillingAnchor            time.Time          `json:"billing_anchor"`
+	CurrentPeriodStart       time.Time          `json:"current_period_start"`
+	CurrentPeriodEnd         time.Time          `json:"current_period_end"`
+	NextBillingAt            pgtype.Timestamptz `json:"next_billing_at"`
+	TrialStart               pgtype.Timestamptz `json:"trial_start"`
+	TrialEnd                 pgtype.Timestamptz `json:"trial_end"`
+	CancelAtPeriodEnd        bool               `json:"cancel_at_period_end"`
+	CancelledAt              pgtype.Timestamptz `json:"cancelled_at"`
+	CancellationReason       string             `json:"cancellation_reason"`
+	PausedAt                 pgtype.Timestamptz `json:"paused_at"`
+	PauseReason              string             `json:"pause_reason"`
+	DefaultAuthorizationID   uuid.UUID          `json:"default_authorization_id"`
+	RetryPolicyID            *uuid.UUID         `json:"retry_policy_id"`
+	CatchupPolicy            string             `json:"catchup_policy"`
+	ProrationPolicy          string             `json:"proration_policy"`
+	PendingPlanID            *uuid.UUID         `json:"pending_plan_id"`
+	PendingPriceVersionID    *uuid.UUID         `json:"pending_price_version_id"`
+	PendingChangeEffectiveAt pgtype.Timestamptz `json:"pending_change_effective_at"`
+	IdempotencyKey           string             `json:"idempotency_key"`
+	Version                  int32              `json:"version"`
+	CreatedAt                time.Time          `json:"created_at"`
+	UpdatedAt                time.Time          `json:"updated_at"`
+}
+
+type SubscriptionEvent struct {
+	ID             int64     `json:"id"`
+	SubscriptionID uuid.UUID `json:"subscription_id"`
+	MerchantID     uuid.UUID `json:"merchant_id"`
+	EventType      string    `json:"event_type"`
+	FromStatus     string    `json:"from_status"`
+	ToStatus       string    `json:"to_status"`
+	ActorType      string    `json:"actor_type"`
+	ActorID        string    `json:"actor_id"`
+	Reason         string    `json:"reason"`
+	Metadata       []byte    `json:"metadata"`
+	CorrelationID  string    `json:"correlation_id"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type SubscriptionPlan struct {
+	ID                   uuid.UUID  `json:"id"`
+	MerchantID           uuid.UUID  `json:"merchant_id"`
+	MerchantWalletID     uuid.UUID  `json:"merchant_wallet_id"`
+	Name                 string     `json:"name"`
+	Description          string     `json:"description"`
+	Status               string     `json:"status"`
+	BillingInterval      string     `json:"billing_interval"`
+	IntervalCount        int32      `json:"interval_count"`
+	Currency             string     `json:"currency"`
+	AmountMinor          int64      `json:"amount_minor"`
+	TrialDays            int32      `json:"trial_days"`
+	TaxMode              string     `json:"tax_mode"`
+	TaxConfigRef         string     `json:"tax_config_ref"`
+	BillingSettings      []byte     `json:"billing_settings"`
+	ActivePriceVersionID *uuid.UUID `json:"active_price_version_id"`
+	Version              int32      `json:"version"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
+type SubscriptionPrice struct {
+	ID              uuid.UUID          `json:"id"`
+	PlanID          uuid.UUID          `json:"plan_id"`
+	Version         int32              `json:"version"`
+	AmountMinor     int64              `json:"amount_minor"`
+	Currency        string             `json:"currency"`
+	BillingInterval string             `json:"billing_interval"`
+	IntervalCount   int32              `json:"interval_count"`
+	TrialDays       int32              `json:"trial_days"`
+	EffectiveFrom   time.Time          `json:"effective_from"`
+	EffectiveUntil  pgtype.Timestamptz `json:"effective_until"`
+	Status          string             `json:"status"`
+	CreatedAt       time.Time          `json:"created_at"`
 }
 
 type Transaction struct {

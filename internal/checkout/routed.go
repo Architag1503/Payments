@@ -95,8 +95,8 @@ func (s *Service) executeRoutedProviderPayment(
 		}
 
 		pRow, err = q.CreatePayment(ctx, walletdb.CreatePaymentParams{
-			PaymentLinkID:     link.ID,
-			CheckoutSessionID: sess.ID,
+			PaymentLinkID:     &link.ID,
+			CheckoutSessionID: &sess.ID,
 			MerchantID:        link.MerchantID,
 			MerchantWalletID:  link.MerchantWalletID,
 			CustomerID:        customerID,
@@ -415,7 +415,7 @@ func (s *Service) executeRoutedProviderPayment(
 				if failErr != nil {
 					msg = fmt.Sprintf("%s (%v)", msg, failErr)
 				}
-				final, err = s.failPaymentTx(ctx, q, locked, "", code, msg, "provider:"+candCode, "provider invocation failed")
+				final, err = s.failPaymentTx(ctx, tx, q, locked, "", code, msg, "provider:"+candCode, "provider invocation failed")
 				return err
 			}
 
@@ -424,7 +424,7 @@ func (s *Service) executeRoutedProviderPayment(
 				final, err = s.settleProviderPaymentTx(ctx, tx, q, locked, res.ProviderReference, "provider:"+candCode, "provider synchronous confirmation")
 				return err
 			case provider.StatusFailed:
-				final, err = s.failPaymentTx(ctx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, "provider:"+candCode, "provider declined payment")
+				final, err = s.failPaymentTx(ctx, tx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, "provider:"+candCode, "provider declined payment")
 				return err
 			default:
 				final, err = q.UpdatePaymentPending(ctx, walletdb.UpdatePaymentPendingParams{

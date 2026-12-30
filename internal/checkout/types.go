@@ -100,10 +100,14 @@ type HostedCheckoutView struct {
 
 // Payment is the normalized domain/API representation of a payment execution record.
 type Payment struct {
-	ID                    uuid.UUID  `json:"id"`
-	PaymentLinkID         uuid.UUID  `json:"payment_link_id"`
-	CheckoutSessionID     uuid.UUID  `json:"checkout_session_id"`
-	MerchantID            uuid.UUID  `json:"merchant_id"`
+	ID                     uuid.UUID  `json:"id"`
+	PaymentLinkID          uuid.UUID  `json:"payment_link_id"`
+	CheckoutSessionID      uuid.UUID  `json:"checkout_session_id"`
+	SubscriptionID         *uuid.UUID `json:"subscription_id,omitempty"`
+	BillingCycleID         *uuid.UUID `json:"billing_cycle_id,omitempty"`
+	InvoiceID              *uuid.UUID `json:"invoice_id,omitempty"`
+	PaymentAuthorizationID *uuid.UUID `json:"payment_authorization_id,omitempty"`
+	MerchantID             uuid.UUID  `json:"merchant_id"`
 	MerchantWalletID      uuid.UUID  `json:"merchant_wallet_id"`
 	CustomerID            *uuid.UUID `json:"customer_id,omitempty"`
 	PayerWalletID         *uuid.UUID `json:"payer_wallet_id,omitempty"`
@@ -273,10 +277,14 @@ func toPayment(row walletdb.Payment) Payment {
 		settled = &t
 	}
 	return Payment{
-		ID:                    row.ID,
-		PaymentLinkID:         row.PaymentLinkID,
-		CheckoutSessionID:     row.CheckoutSessionID,
-		MerchantID:            row.MerchantID,
+		ID:                     row.ID,
+		PaymentLinkID:          derefUUID(row.PaymentLinkID),
+		CheckoutSessionID:      derefUUID(row.CheckoutSessionID),
+		SubscriptionID:         row.SubscriptionID,
+		BillingCycleID:         row.BillingCycleID,
+		InvoiceID:              row.InvoiceID,
+		PaymentAuthorizationID: row.PaymentAuthorizationID,
+		MerchantID:             row.MerchantID,
 		MerchantWalletID:      row.MerchantWalletID,
 		CustomerID:            row.CustomerID,
 		PayerWalletID:         row.PayerWalletID,

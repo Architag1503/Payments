@@ -18,7 +18,7 @@ UPDATE payments
 SET receipt_asset_id = $1,
     updated_at = now()
 WHERE id = $2 AND merchant_id = $3
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type AttachPaymentReceiptParams struct {
@@ -57,6 +57,10 @@ func (q *Queries) AttachPaymentReceipt(ctx context.Context, arg AttachPaymentRec
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -181,12 +185,12 @@ VALUES (
     $5, $6, $7, $8, $9,
     $10, $11, $12, $13
 )
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type CreatePaymentParams struct {
-	PaymentLinkID     uuid.UUID              `json:"payment_link_id"`
-	CheckoutSessionID uuid.UUID              `json:"checkout_session_id"`
+	PaymentLinkID     *uuid.UUID             `json:"payment_link_id"`
+	CheckoutSessionID *uuid.UUID             `json:"checkout_session_id"`
 	MerchantID        uuid.UUID              `json:"merchant_id"`
 	MerchantWalletID  uuid.UUID              `json:"merchant_wallet_id"`
 	CustomerID        *uuid.UUID             `json:"customer_id"`
@@ -244,6 +248,10 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -553,13 +561,13 @@ func (q *Queries) GetCheckoutSessionByTokenHash(ctx context.Context, tokenHash s
 }
 
 const getLatestPaymentBySession = `-- name: GetLatestPaymentBySession :one
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE checkout_session_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT 1
 `
 
-func (q *Queries) GetLatestPaymentBySession(ctx context.Context, checkoutSessionID uuid.UUID) (Payment, error) {
+func (q *Queries) GetLatestPaymentBySession(ctx context.Context, checkoutSessionID *uuid.UUID) (Payment, error) {
 	row := q.db.QueryRow(ctx, getLatestPaymentBySession, checkoutSessionID)
 	var i Payment
 	err := row.Scan(
@@ -589,6 +597,10 @@ func (q *Queries) GetLatestPaymentBySession(ctx context.Context, checkoutSession
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -867,7 +879,7 @@ func (q *Queries) GetMerchantPaymentCounts(ctx context.Context, arg GetMerchantP
 }
 
 const getPaymentByID = `-- name: GetPaymentByID :one
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE id = $1
 `
 
@@ -901,6 +913,10 @@ func (q *Queries) GetPaymentByID(ctx context.Context, id uuid.UUID) (Payment, er
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -1072,7 +1088,7 @@ func (q *Queries) InsertProviderAttempt(ctx context.Context, arg InsertProviderA
 }
 
 const listMerchantPayments = `-- name: ListMerchantPayments :many
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE merchant_id = $1
   AND ($2::text = '' OR status = $2::text)
   AND ($3::text = '' OR currency = $3::text)
@@ -1156,6 +1172,10 @@ func (q *Queries) ListMerchantPayments(ctx context.Context, arg ListMerchantPaym
 			&i.Region,
 			&i.RoutingDecisionID,
 			&i.AttemptCount,
+			&i.SubscriptionID,
+			&i.BillingCycleID,
+			&i.InvoiceID,
+			&i.PaymentAuthorizationID,
 		); err != nil {
 			return nil, err
 		}
@@ -1274,16 +1294,16 @@ func (q *Queries) ListPaymentStateEvents(ctx context.Context, paymentID uuid.UUI
 }
 
 const listPaymentsByLink = `-- name: ListPaymentsByLink :many
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE payment_link_id = $1 AND merchant_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT $3
 `
 
 type ListPaymentsByLinkParams struct {
-	PaymentLinkID uuid.UUID `json:"payment_link_id"`
-	MerchantID    uuid.UUID `json:"merchant_id"`
-	PageSize      int32     `json:"page_size"`
+	PaymentLinkID *uuid.UUID `json:"payment_link_id"`
+	MerchantID    uuid.UUID  `json:"merchant_id"`
+	PageSize      int32      `json:"page_size"`
 }
 
 func (q *Queries) ListPaymentsByLink(ctx context.Context, arg ListPaymentsByLinkParams) ([]Payment, error) {
@@ -1322,6 +1342,10 @@ func (q *Queries) ListPaymentsByLink(ctx context.Context, arg ListPaymentsByLink
 			&i.Region,
 			&i.RoutingDecisionID,
 			&i.AttemptCount,
+			&i.SubscriptionID,
+			&i.BillingCycleID,
+			&i.InvoiceID,
+			&i.PaymentAuthorizationID,
 		); err != nil {
 			return nil, err
 		}
@@ -1381,7 +1405,7 @@ func (q *Queries) ListProviderAttempts(ctx context.Context, paymentID uuid.UUID)
 }
 
 const listStaleOpenPayments = `-- name: ListStaleOpenPayments :many
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE status IN ('CREATED', 'PENDING', 'PROCESSING')
   AND updated_at < $1::timestamptz
 ORDER BY updated_at ASC
@@ -1429,6 +1453,10 @@ func (q *Queries) ListStaleOpenPayments(ctx context.Context, arg ListStaleOpenPa
 			&i.Region,
 			&i.RoutingDecisionID,
 			&i.AttemptCount,
+			&i.SubscriptionID,
+			&i.BillingCycleID,
+			&i.InvoiceID,
+			&i.PaymentAuthorizationID,
 		); err != nil {
 			return nil, err
 		}
@@ -1501,7 +1529,7 @@ func (q *Queries) LockCheckoutSessionByTokenHash(ctx context.Context, tokenHash 
 }
 
 const lockPaymentByID = `-- name: LockPaymentByID :one
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE id = $1
 FOR UPDATE
 `
@@ -1536,12 +1564,16 @@ func (q *Queries) LockPaymentByID(ctx context.Context, id uuid.UUID) (Payment, e
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
 
 const lockPaymentByProviderRef = `-- name: LockPaymentByProviderRef :one
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
 WHERE provider = $1 AND provider_reference = $2
 FOR UPDATE
 `
@@ -1581,6 +1613,10 @@ func (q *Queries) LockPaymentByProviderRef(ctx context.Context, arg LockPaymentB
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -1674,7 +1710,7 @@ SET status = 'CANCELLED',
     failure_reason = $1,
     updated_at = now()
 WHERE id = $2 AND status IN ('CREATED', 'PENDING')
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type MarkPaymentCancelledParams struct {
@@ -1712,6 +1748,10 @@ func (q *Queries) MarkPaymentCancelled(ctx context.Context, arg MarkPaymentCance
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -1723,7 +1763,7 @@ SET status = 'EXPIRED',
     failure_reason = $1,
     updated_at = now()
 WHERE id = $2 AND status IN ('CREATED', 'PENDING', 'PROCESSING')
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type MarkPaymentExpiredParams struct {
@@ -1761,6 +1801,10 @@ func (q *Queries) MarkPaymentExpired(ctx context.Context, arg MarkPaymentExpired
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -1773,7 +1817,7 @@ SET status = 'FAILED',
     failure_reason = $3,
     updated_at = now()
 WHERE id = $4 AND status IN ('CREATED', 'PENDING', 'PROCESSING')
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type MarkPaymentFailedParams struct {
@@ -1818,6 +1862,10 @@ func (q *Queries) MarkPaymentFailed(ctx context.Context, arg MarkPaymentFailedPa
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -1898,7 +1946,7 @@ SET status = 'SUCCEEDED',
     settled_at = now(),
     updated_at = now()
 WHERE id = $3 AND status IN ('CREATED', 'PENDING', 'PROCESSING')
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type SettlePaymentSucceededParams struct {
@@ -1937,6 +1985,10 @@ func (q *Queries) SettlePaymentSucceeded(ctx context.Context, arg SettlePaymentS
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -2007,7 +2059,7 @@ SET status = 'PENDING',
     provider_action_url = $2,
     updated_at = now()
 WHERE id = $3 AND status IN ('CREATED', 'PROCESSING')
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type UpdatePaymentPendingParams struct {
@@ -2046,6 +2098,10 @@ func (q *Queries) UpdatePaymentPending(ctx context.Context, arg UpdatePaymentPen
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }
@@ -2057,7 +2113,7 @@ SET status = 'PROCESSING',
     provider_action_url = CASE WHEN $2::text <> '' THEN $2::text ELSE provider_action_url END,
     updated_at = now()
 WHERE id = $3 AND status IN ('CREATED', 'PENDING')
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
 `
 
 type UpdatePaymentProcessingParams struct {
@@ -2096,6 +2152,10 @@ func (q *Queries) UpdatePaymentProcessing(ctx context.Context, arg UpdatePayment
 		&i.Region,
 		&i.RoutingDecisionID,
 		&i.AttemptCount,
+		&i.SubscriptionID,
+		&i.BillingCycleID,
+		&i.InvoiceID,
+		&i.PaymentAuthorizationID,
 	)
 	return i, err
 }

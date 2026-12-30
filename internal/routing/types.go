@@ -335,6 +335,7 @@ type RoutingRequest struct {
 	Region                string
 	Environment           string
 	RiskClassification    string // optional: low|medium|high
+	RequiresRecurring     bool
 	IdempotencyKey        string
 	CorrelationID         string
 	ExcludeProviders      []string

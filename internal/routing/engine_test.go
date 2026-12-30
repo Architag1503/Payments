@@ -327,3 +327,34 @@ func TestMetricsTrackerScopedSnapshotsAndRPM(t *testing.T) {
 		t.Fatalf("expected broad fallback snapshot for sparse upi, got %+v", upiSnap)
 	}
 }
+
+func TestEngineRequiresRecurringCapabilityFiltering(t *testing.T) {
+	eng := routing.NewEngine()
+	cNonRec := baseCandidate("psp_no_rec", 1)
+	cNonRec.Capabilities.SupportsRecurring = false
+	cRec := baseCandidate("psp_rec", 2)
+	cRec.Capabilities.SupportsRecurring = true
+
+	dec, err := eng.Evaluate(t.Context(), routing.EvaluationInput{
+		Request: routing.RoutingRequest{
+			PaymentID:         uuid.New(),
+			MerchantID:        uuid.New(),
+			Amount:            49900,
+			Currency:          "INR",
+			PaymentMethod:     "card",
+			Environment:       provider.EnvironmentSandbox,
+			RequiresRecurring: true,
+		},
+		Candidates: []routing.ProviderCandidate{cNonRec, cRec},
+		Now:        time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("recurring evaluate: %v", err)
+	}
+	if dec.SelectedProvider != "psp_rec" {
+		t.Fatalf("selected = %s, want psp_rec", dec.SelectedProvider)
+	}
+	if len(dec.Ineligible) != 1 || dec.Ineligible[0].Code != "recurring_not_supported" {
+		t.Fatalf("expected psp_no_rec excluded for recurring_not_supported, got %+v", dec.Ineligible)
+	}
+}

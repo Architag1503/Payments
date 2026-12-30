@@ -61,6 +61,7 @@ func RegisterConfigured(reg *provider.Registry, opts MultiProviderOptions) []str
 				SupportsRefunds:       true,
 				SupportsCapture:       true,
 				SupportsAuthorization: true,
+				SupportsRecurring:     true,
 			},
 			{
 				Name:                  "sandbox_b",
@@ -76,6 +77,7 @@ func RegisterConfigured(reg *provider.Registry, opts MultiProviderOptions) []str
 				SupportsRefunds:       true,
 				SupportsCapture:       true,
 				SupportsAuthorization: true,
+				SupportsRecurring:     true,
 			},
 			{
 				Name:                  "sandbox_c",
@@ -91,6 +93,7 @@ func RegisterConfigured(reg *provider.Registry, opts MultiProviderOptions) []str
 				SupportsRefunds:       true,
 				SupportsCapture:       false,
 				SupportsAuthorization: true,
+				SupportsRecurring:     false,
 			},
 		}
 		for _, cfg := range fleet {
@@ -115,6 +118,7 @@ func RegisterConfigured(reg *provider.Registry, opts MultiProviderOptions) []str
 		SupportsRefunds:       true,
 		SupportsCapture:       true,
 		SupportsAuthorization: true,
+		SupportsRecurring:     true,
 	})
 	if err := reg.RegisterStrict(primary); err == nil {
 		registered = append(registered, primary.Name())

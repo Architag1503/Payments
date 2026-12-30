@@ -78,6 +78,13 @@ type WalletAuthenticator interface {
 	LoginUser(ctx context.Context, email, password string) (userID uuid.UUID, accessToken string, err error)
 }
 
+// SubscriptionPaymentHook notifies the subscription engine inside the exact same
+// ACID payment transaction when a subscription payment settles or fails (including webhooks).
+type SubscriptionPaymentHook interface {
+	OnSubscriptionPaymentSettled(ctx context.Context, tx pgx.Tx, p walletdb.Payment) error
+	OnSubscriptionPaymentFailed(ctx context.Context, tx pgx.Tx, p walletdb.Payment) error
+}
+
 // Service owns Payment Links, Checkout Sessions, and Payment execution/reconciliation.
 type Service struct {
 	store        *wallet.Store
@@ -87,12 +94,18 @@ type Service struct {
 	router       *routing.Service
 	assets       *wallet.AssetService
 	auth         WalletAuthenticator
+	subHook      SubscriptionPaymentHook
 	baseURL      string
 	sessionTTL   time.Duration
 	staleTimeout time.Duration
 	policy       provider.Policy
 	csrfKey      []byte
 	logger       *slog.Logger
+}
+
+// SetSubscriptionHook registers an optional atomic callback handler for recurring subscription payments.
+func (s *Service) SetSubscriptionHook(hook SubscriptionPaymentHook) {
+	s.subHook = hook
 }
 
 // NewService constructs a checkout Service.
@@ -614,7 +627,7 @@ func (s *Service) ListPaymentsByLink(ctx context.Context, merchantID, linkID uui
 		limit = 100
 	}
 	rows, err := s.reportsQ().ListPaymentsByLink(ctx, walletdb.ListPaymentsByLinkParams{
-		PaymentLinkID: linkID,
+		PaymentLinkID: &linkID,
 		MerchantID:    merchantID,
 		PageSize:      int32(limit),
 	})
@@ -817,7 +830,8 @@ func (s *Service) GetCheckoutSessionByID(ctx context.Context, callerID, sessionI
 		return CheckoutSession{}, nil, ErrSessionNotFound
 	}
 	var latest *Payment
-	pRow, err := s.q().GetLatestPaymentBySession(ctx, sess.ID)
+	sid := sess.ID
+	pRow, err := s.q().GetLatestPaymentBySession(ctx, &sid)
 	if err == nil {
 		p := toPayment(pRow)
 		latest = &p
@@ -850,7 +864,8 @@ func (s *Service) GetHostedCheckoutViewByToken(ctx context.Context, rawToken str
 		sess.Status = string(SessionCancelled)
 	}
 	var latest *Payment
-	if pRow, err := s.q().GetLatestPaymentBySession(ctx, sess.ID); err == nil {
+	sid := sess.ID
+	if pRow, err := s.q().GetLatestPaymentBySession(ctx, &sid); err == nil {
 		p := toPayment(pRow)
 		latest = &p
 	}
@@ -1018,8 +1033,8 @@ func (s *Service) settleWalletPaymentTx(
 	}
 
 	pRow, err := q.CreatePayment(ctx, walletdb.CreatePaymentParams{
-		PaymentLinkID:     link.ID,
-		CheckoutSessionID: sess.ID,
+		PaymentLinkID:     &link.ID,
+		CheckoutSessionID: &sess.ID,
 		MerchantID:        link.MerchantID,
 		MerchantWalletID:  link.MerchantWalletID,
 		CustomerID:        &custID,
@@ -1117,8 +1132,8 @@ func (s *Service) recordWalletRejectionAudit(
 			payerWallet = &w
 		}
 		pRow, err := q.CreatePayment(auditCtx, walletdb.CreatePaymentParams{
-			PaymentLinkID:     link.ID,
-			CheckoutSessionID: sess.ID,
+			PaymentLinkID:     &link.ID,
+			CheckoutSessionID: &sess.ID,
 			MerchantID:        link.MerchantID,
 			MerchantWalletID:  link.MerchantWalletID,
 			CustomerID:        &custID,
@@ -1204,8 +1219,8 @@ func (s *Service) executeProviderPayment(
 		}
 
 		pRow, err = q.CreatePayment(ctx, walletdb.CreatePaymentParams{
-			PaymentLinkID:     link.ID,
-			CheckoutSessionID: sess.ID,
+			PaymentLinkID:     &link.ID,
+			CheckoutSessionID: &sess.ID,
 			MerchantID:        link.MerchantID,
 			MerchantWalletID:  link.MerchantWalletID,
 			CustomerID:        customerID,
@@ -1298,7 +1313,7 @@ func (s *Service) executeProviderPayment(
 
 		if provErr != nil {
 			code, msg := classifyProviderFailure(provErr)
-			final, err = s.failPaymentTx(ctx, q, locked, "", code, msg, "provider:"+prov.Name(), "provider invocation failed")
+			final, err = s.failPaymentTx(ctx, tx, q, locked, "", code, msg, "provider:"+prov.Name(), "provider invocation failed")
 			return err
 		}
 
@@ -1307,7 +1322,7 @@ func (s *Service) executeProviderPayment(
 			final, err = s.settleProviderPaymentTx(ctx, tx, q, locked, res.ProviderReference, "provider:"+prov.Name(), "provider synchronous confirmation")
 			return err
 		case provider.StatusFailed:
-			final, err = s.failPaymentTx(ctx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, "provider:"+prov.Name(), "provider declined payment")
+			final, err = s.failPaymentTx(ctx, tx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, "provider:"+prov.Name(), "provider declined payment")
 			return err
 		default:
 			final, err = q.UpdatePaymentPending(ctx, walletdb.UpdatePaymentPendingParams{
@@ -1431,7 +1446,7 @@ func (s *Service) VerifyPayment(ctx context.Context, paymentID uuid.UUID, scenar
 			out, err = s.settleProviderPaymentTx(ctx, tx, q, locked, res.ProviderReference, actorType, actorID)
 			return err
 		case provider.StatusFailed:
-			out, err = s.failPaymentTx(ctx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, actorType, actorID)
+			out, err = s.failPaymentTx(ctx, tx, q, locked, res.ProviderReference, res.FailureCode, res.FailureReason, actorType, actorID)
 			return err
 		default:
 			if locked.Status == string(StateProcessing) && res.ProviderReference != "" {
@@ -1508,7 +1523,7 @@ func (s *Service) HandleProviderEvent(ctx context.Context, evt provider.WebhookE
 			_, err = s.settleProviderPaymentTx(ctx, tx, q, locked, evt.ProviderReference, "provider_webhook", evt.EventID)
 			return err
 		case provider.StatusFailed:
-			_, err = s.failPaymentTx(ctx, q, locked, evt.ProviderReference, evt.FailureCode, evt.FailureReason, "provider_webhook", evt.EventID)
+			_, err = s.failPaymentTx(ctx, tx, q, locked, evt.ProviderReference, evt.FailureCode, evt.FailureReason, "provider_webhook", evt.EventID)
 			return err
 		default:
 			return nil
@@ -1523,16 +1538,23 @@ func (s *Service) settleProviderPaymentTx(
 	locked walletdb.Payment,
 	providerRef, actorType, actorID string,
 ) (walletdb.Payment, error) {
-	link, err := q.LockPaymentLink(ctx, locked.PaymentLinkID)
-	if err != nil {
-		return walletdb.Payment{}, err
-	}
-	sess, err := q.LockCheckoutSession(ctx, locked.CheckoutSessionID)
-	if err != nil {
-		return walletdb.Payment{}, err
-	}
-	if link.Status != string(LinkActive) && !link.Reusable {
-		return s.failPaymentTx(ctx, q, locked, providerRef, "link_inactive", "payment link already completed or inactive before settlement", actorType, actorID)
+	var hasSession bool
+	var link walletdb.PaymentLink
+	var sess walletdb.CheckoutSession
+	if locked.PaymentLinkID != nil && locked.CheckoutSessionID != nil {
+		hasSession = true
+		var err error
+		link, err = q.LockPaymentLink(ctx, *locked.PaymentLinkID)
+		if err != nil {
+			return walletdb.Payment{}, err
+		}
+		sess, err = q.LockCheckoutSession(ctx, *locked.CheckoutSessionID)
+		if err != nil {
+			return walletdb.Payment{}, err
+		}
+		if link.Status != string(LinkActive) && !link.Reusable {
+			return s.failPaymentTx(ctx, tx, q, locked, providerRef, "link_inactive", "payment link already completed or inactive before settlement", actorType, actorID)
+		}
 	}
 
 	ledgerTx, err := s.wallet.WithTx(tx).SettleProviderCheckout(ctx, locked.MerchantWalletID, locked.ID, locked.Provider, locked.Amount, locked.Currency)
@@ -1549,11 +1571,18 @@ func (s *Service) settleProviderPaymentTx(
 	if err != nil {
 		return walletdb.Payment{}, err
 	}
-	if _, err := q.CompleteCheckoutSession(ctx, sess.ID); err != nil {
-		return walletdb.Payment{}, err
+	if hasSession {
+		if _, err := q.CompleteCheckoutSession(ctx, sess.ID); err != nil {
+			return walletdb.Payment{}, err
+		}
+		if !link.Reusable {
+			if _, err := q.MarkPaymentLinkCompleted(ctx, link.ID); err != nil {
+				return walletdb.Payment{}, err
+			}
+		}
 	}
-	if !link.Reusable {
-		if _, err := q.MarkPaymentLinkCompleted(ctx, link.ID); err != nil {
+	if settled.BillingCycleID != nil && s.subHook != nil {
+		if err := s.subHook.OnSubscriptionPaymentSettled(ctx, tx, settled); err != nil {
 			return walletdb.Payment{}, err
 		}
 	}
@@ -1568,6 +1597,7 @@ func (s *Service) settleProviderPaymentTx(
 
 func (s *Service) failPaymentTx(
 	ctx context.Context,
+	tx pgx.Tx,
 	q *walletdb.Queries,
 	locked walletdb.Payment,
 	providerRef, code, reason, actorType, actorID string,
@@ -1587,7 +1617,14 @@ func (s *Service) failPaymentTx(
 	if err != nil {
 		return walletdb.Payment{}, err
 	}
-	_, _ = q.ReopenCheckoutSession(ctx, locked.CheckoutSessionID)
+	if locked.CheckoutSessionID != nil {
+		_, _ = q.ReopenCheckoutSession(ctx, *locked.CheckoutSessionID)
+	}
+	if failed.BillingCycleID != nil && s.subHook != nil {
+		if err := s.subHook.OnSubscriptionPaymentFailed(ctx, tx, failed); err != nil {
+			return walletdb.Payment{}, err
+		}
+	}
 	if err := s.appendStateEvent(ctx, q, failed.ID, locked.Status, string(StateFailed), actorType, actorID, reason); err != nil {
 		return walletdb.Payment{}, err
 	}
@@ -1711,7 +1748,8 @@ func (s *Service) CancelSessionByToken(ctx context.Context, rawToken string) err
 		if sess.Status == string(SessionCompleted) {
 			return ErrCheckoutConflict
 		}
-		p, pErr := q.GetLatestPaymentBySession(ctx, sess.ID)
+		sid := sess.ID
+		p, pErr := q.GetLatestPaymentBySession(ctx, &sid)
 		if pErr == nil && (p.Status == string(StateCreated) || p.Status == string(StatePending)) {
 			cancelled, cErr := q.MarkPaymentCancelled(ctx, walletdb.MarkPaymentCancelledParams{
 				ID:            p.ID,
@@ -1748,8 +1786,8 @@ func (s *Service) appendStateEvent(
 func (s *Service) enqueuePaymentEvent(ctx context.Context, q *walletdb.Queries, typ string, p walletdb.Payment) error {
 	return wallet.EnqueueOutbox(ctx, q, typ, p.ID, walletevents.PaymentEvent{
 		PaymentID:             p.ID,
-		PaymentLinkID:         p.PaymentLinkID,
-		CheckoutSessionID:     p.CheckoutSessionID,
+		PaymentLinkID:         derefUUID(p.PaymentLinkID),
+		CheckoutSessionID:     derefUUID(p.CheckoutSessionID),
 		MerchantID:            p.MerchantID,
 		CustomerID:            p.CustomerID,
 		InternalTransactionID: p.InternalTransactionID,

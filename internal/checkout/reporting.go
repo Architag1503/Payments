@@ -259,9 +259,13 @@ func (s *Service) ExportPaymentsCSV(ctx context.Context, w io.Writer, merchantID
 			if p.SettledAt != nil {
 				settledStr = p.SettledAt.UTC().Format(time.RFC3339)
 			}
+			linkStr := ""
+			if p.PaymentLinkID != uuid.Nil {
+				linkStr = p.PaymentLinkID.String()
+			}
 			if err := cw.Write([]string{
 				p.ID.String(),
-				p.PaymentLinkID.String(),
+				linkStr,
 				p.Status,
 				amt,
 				p.Currency,

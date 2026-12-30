@@ -254,6 +254,7 @@ func (e *Engine) Evaluate(_ context.Context, in EvaluationInput) (Decision, erro
 			Amount:             req.Amount,
 			Environment:        req.Environment,
 			HasMerchantAccount: hasAcct,
+			RequiresRecurring:  req.RequiresRecurring,
 		}); err != nil {
 			ineligibleRecords = append(ineligibleRecords, IneligibleRecord{
 				ProviderCode: code,
@@ -444,6 +445,8 @@ func classifyCapabilityError(err error) string {
 		return "unsupported_region"
 	case errors.Is(err, provider.ErrAmountOutOfBounds):
 		return "amount_out_of_bounds"
+	case errors.Is(err, provider.ErrRecurringNotSupported):
+		return "recurring_not_supported"
 	case errors.Is(err, provider.ErrMissingMerchantAcct):
 		return "missing_merchant_account"
 	default:

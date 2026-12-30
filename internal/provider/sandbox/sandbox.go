@@ -252,6 +252,43 @@ func (p *Provider) CreateCheckoutSession(ctx context.Context, req provider.Creat
 	}
 	ref := prefix + req.PaymentID.String()
 
+	if req.Recurring {
+		if !p.caps.SupportsRecurring {
+			return provider.CheckoutResult{}, provider.ErrRecurringNotSupported
+		}
+		authRef := strings.ToLower(strings.TrimSpace(req.AuthorizationRef))
+		if authRef == "" {
+			return provider.CheckoutResult{}, &provider.ProviderError{
+				Code:    "missing_authorization",
+				Message: "recurring payment authorization token is required",
+				Class:   provider.FailureInvalidRequest,
+				Outcome: provider.OutcomeDefiniteRejection,
+				Cause:   provider.ErrProviderDeclined,
+			}
+		}
+		if strings.HasPrefix(authRef, "revoked_") {
+			return provider.CheckoutResult{
+				Provider:          p.name,
+				ProviderReference: ref,
+				Status:            provider.StatusFailed,
+				FailureCode:       "revoked_mandate",
+				FailureReason:     "recurring payment mandate has been revoked",
+			}, nil
+		}
+		if strings.HasPrefix(authRef, "expired_") {
+			return provider.CheckoutResult{
+				Provider:          p.name,
+				ProviderReference: ref,
+				Status:            provider.StatusFailed,
+				FailureCode:       "expired_payment_method",
+				FailureReason:     "authorized recurring payment method has expired",
+			}, nil
+		}
+		if scenario == ScenarioPending && req.Scenario == "" && (!hasScripted || scripted.Scenario == "") {
+			scenario = ScenarioSuccess
+		}
+	}
+
 	switch scenario {
 	case ScenarioTimeout:
 		return provider.CheckoutResult{}, &provider.ProviderError{

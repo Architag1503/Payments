@@ -236,4 +236,29 @@ func TestExponentialBackoffRetryAfterAndRedaction(t *testing.T) {
 	if err != nil || updatedA.Enabled {
 		t.Fatalf("expected sandbox_a Enabled=false after SetEnabled(false) with override, got %+v err=%v", updatedA, err)
 	}
+
+	// Verify recurring capability defaults: sandbox_a/sandbox_b/sandbox enabled, sandbox_c disabled.
+	capsRecA, _ := reg.CapabilitiesFor(t.Context(), "sandbox_a")
+	capsRecC, _ := reg.CapabilitiesFor(t.Context(), "sandbox_c")
+	if !capsRecA.SupportsRecurring || capsRecC.SupportsRecurring {
+		t.Fatalf("unexpected recurring capabilities: a=%v c=%v", capsRecA.SupportsRecurring, capsRecC.SupportsRecurring)
+	}
+	if err := capsRecC.ValidateEligibility(provider.EligibilityCheck{
+		Method: "card", Currency: "USD", Region: "US", Amount: 5000, Environment: provider.EnvironmentSandbox, RequiresRecurring: true,
+	}); !errors.Is(err, provider.ErrRecurringNotSupported) {
+		t.Fatalf("expected ErrRecurringNotSupported for sandbox_c, got %v", err)
+	}
+
+	sbxRec := sandbox.New(sandbox.Config{Name: "sandbox_rec", SupportsRecurring: true})
+	if _, err := sbxRec.CreateCheckoutSession(t.Context(), provider.CreateCheckoutRequest{
+		PaymentID: uuid.New(), Amount: 49900, Currency: "INR", PaymentMethod: "card", Recurring: true,
+	}); err == nil {
+		t.Fatal("expected error when recurring request omits AuthorizationRef")
+	}
+	resRevoked, err := sbxRec.CreateCheckoutSession(t.Context(), provider.CreateCheckoutRequest{
+		PaymentID: uuid.New(), Amount: 49900, Currency: "INR", PaymentMethod: "card", Recurring: true, AuthorizationRef: "revoked_tok_1",
+	})
+	if err != nil || resRevoked.FailureCode != "revoked_mandate" {
+		t.Fatalf("expected revoked_mandate failure, got %+v err=%v", resRevoked, err)
+	}
 }
