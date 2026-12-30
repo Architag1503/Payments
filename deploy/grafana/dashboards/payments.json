@@ -34,6 +34,17 @@
      "gridPos": {"x": 21, "y": 9, "w": 3, "h": 8},
      "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute",
       "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}},
-     "targets": [{"expr": "max(reconciliation_discrepancies)", "instant": true}]}
+     "targets": [{"expr": "max(reconciliation_discrepancies)", "instant": true}]},
+    {"title": "Routed traffic by provider", "type": "timeseries",
+     "gridPos": {"x": 0, "y": 17, "w": 8, "h": 8},
+     "targets": [{"legendFormat": "{{provider}} ({{strategy}})", "expr":
+      "sum by (provider, strategy) (rate(paynest_routing_decisions_total[5m]))"}]},
+    {"title": "Provider P95 latency (ms)", "type": "timeseries",
+     "gridPos": {"x": 8, "y": 17, "w": 8, "h": 8}, "fieldConfig": {"defaults": {"unit": "ms"}},
+     "targets": [{"legendFormat": "{{provider}}", "expr":
+      "histogram_quantile(0.95, sum by (le, provider) (rate(paynest_routing_provider_latency_ms_bucket[5m])))"}]},
+    {"title": "Circuit breaker states (0=CLOSED 1=HALF_OPEN 2=OPEN)", "type": "stat",
+     "gridPos": {"x": 16, "y": 17, "w": 8, "h": 8},
+     "targets": [{"legendFormat": "{{provider}}", "expr": "max by (provider) (paynest_provider_circuit_state)"}]}
   ]
 }

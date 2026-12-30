@@ -91,6 +91,7 @@ services:
     container_name: payments-prometheus
     volumes:
       - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts-routing.yml:/etc/prometheus/alerts-routing.yml:ro
     ports:
       - "9090:9090"
     # Our services run on the host, outside Docker. Docker Desktop knows
@@ -130,6 +131,9 @@ services:
       WALLET_AUTH_URL: http://auth:8082
       WALLET_PUBLIC_BASE_URL: http://localhost:8080
       SANDBOX_PROVIDER_ENABLED: "true"
+      SANDBOX_MULTI_PROVIDER_ENABLED: "true"
+      ROUTING_ALLOW_MERCHANT_POLICIES: "true"
+      WALLET_ROUTING_SNAPSHOT_EVERY: 15s
     secrets: [auth_public_key, wallet_tls]
     ports: ["8081:8081", "9081:9081", "9091:9091"] # gRPC and internal: mTLS
     depends_on:
@@ -249,6 +253,7 @@ services:
       WEBHOOK_AUTH_PUBLIC_KEY_FILE: /run/secrets/auth_public_key
       WEBHOOK_RETRY_SCHEDULE: ${WEBHOOK_RETRY_SCHEDULE:-} # empty: the real one
       SANDBOX_PROVIDER_ENABLED: "true"
+      SANDBOX_MULTI_PROVIDER_ENABLED: "true"
     secrets: [auth_public_key]
     ports: ["8085:8085"]
     # For receivers on this machine, outside Docker: Linux needs this line.

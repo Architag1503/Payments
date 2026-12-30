@@ -2,6 +2,9 @@
 global:
   scrape_interval: 5s
 
+rule_files:
+  - alerts-routing.yml
+
 scrape_configs:
   # Our services, on the host. The gateway's metrics have a port of their own.
   - job_name: payments

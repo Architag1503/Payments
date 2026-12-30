@@ -1,0 +1,99 @@
+### Smart Payment Routing Administration & Verification Examples (Milestone 4)
+@baseUrl = http://localhost:8080
+@adminToken = REPLACE_WITH_ADMIN_JWT
+@merchantToken = REPLACE_WITH_MERCHANT_JWT
+
+### 1. List all registered payment providers, capabilities, circuit states, and live snapshots
+GET {{baseUrl}}/v1/providers
+Authorization: Bearer {{adminToken}}
+
+### 2. Inspect provider health and circuit state
+GET {{baseUrl}}/v1/providers/sandbox_a/health
+Authorization: Bearer {{adminToken}}
+
+### 3. Inspect multi-window provider metrics (5m/15m/1h + persisted DB snapshots)
+GET {{baseUrl}}/v1/providers/sandbox_a/metrics
+Authorization: Bearer {{adminToken}}
+
+### 4. Configure verified test fee schedules for cost-aware routing
+POST {{baseUrl}}/v1/providers/sandbox_a/fee-schedules
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "currency": "INR",
+  "payment_method": "card",
+  "percentage_bps": 200,
+  "fixed_fee": 300
+}
+
+###
+POST {{baseUrl}}/v1/providers/sandbox_b/fee-schedules
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "currency": "INR",
+  "payment_method": "card",
+  "percentage_bps": 120,
+  "fixed_fee": 150
+}
+
+### 5. Create & activate a platform cost-aware routing policy with safe failover
+POST {{baseUrl}}/v1/routing/policies
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "platform-inr-cost-failover",
+  "scope": "platform_default",
+  "strategy": "cost",
+  "activate": true,
+  "reason": "Prefer verified lower-cost PSP with safe failover",
+  "config": {
+    "enable_failover": true,
+    "max_failover_attempts": 2
+  }
+}
+
+### 6. Create a merchant weighted policy (60/30/10 split)
+POST {{baseUrl}}/v1/routing/policies
+Authorization: Bearer {{merchantToken}}
+Content-Type: application/json
+
+{
+  "name": "merchant-weighted-60-30-10",
+  "scope": "merchant",
+  "strategy": "weighted",
+  "activate": true,
+  "config": {
+    "provider_weights": {
+      "sandbox_a": 60,
+      "sandbox_b": 30,
+      "sandbox": 10
+    },
+    "enable_failover": true,
+    "max_failover_attempts": 2
+  }
+}
+
+### 7. Query routing analytics & policy weight distribution
+GET {{baseUrl}}/v1/routing/analytics
+Authorization: Bearer {{adminToken}}
+
+### 8. Inspect immutable routing decision audit logs
+GET {{baseUrl}}/v1/routing/decisions?limit=20
+Authorization: Bearer {{adminToken}}
+
+### 9. Inspect routing trace for a specific payment
+GET {{baseUrl}}/v1/payments/00000000-0000-0000-0000-000000000000/routing
+Authorization: Bearer {{merchantToken}}
+
+### 10. Manual admin circuit-breaker reset (writes immutable circuit_breaker_events & audit_log)
+POST {{baseUrl}}/v1/providers/sandbox_a/circuit-breaker/reset
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "reason": "Upstream PSP incident confirmed resolved"
+}
