@@ -178,3 +178,81 @@ func TestMilestone6EscrowAndSplitRoutesAuthAndProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestMilestone7ApprovalRoutesAuthAndProxy(t *testing.T) {
+	t.Parallel()
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	signer := auth.NewSigner(priv, 5*time.Minute)
+	token, _ := signer.Issue(uuid.New(), time.Now())
+
+	walletUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Proxied-Path", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(walletUpstream.Close)
+	wURL, _ := url.Parse(walletUpstream.URL)
+
+	gw := gateway.New(gateway.Config{
+		WalletAPI: wURL,
+		Verifier:  authn.NewVerifier(pub),
+		Redis:     testRedis(t),
+		IPLimit:   100,
+		UserLimit: 100,
+		Logger:    slog.New(slog.DiscardHandler),
+	})
+
+	id := uuid.NewString()
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{"POST", "/v1/payments/" + id + "/refund"},
+		{"GET", "/v1/payments/" + id + "/refunds"},
+		{"POST", "/v1/approval-policies"},
+		{"GET", "/v1/approval-policies"},
+		{"GET", "/v1/approval-policies/" + id},
+		{"PUT", "/v1/approval-policies/" + id},
+		{"POST", "/v1/approval-policies/" + id + "/activate"},
+		{"POST", "/v1/approval-policies/" + id + "/deactivate"},
+		{"POST", "/v1/approval-policies/preview"},
+		{"POST", "/v1/approval-requests"},
+		{"GET", "/v1/approval-requests"},
+		{"GET", "/v1/approval-requests/pending"},
+		{"GET", "/v1/approval-requests/" + id},
+		{"POST", "/v1/approval-requests/" + id + "/approve"},
+		{"POST", "/v1/approval-requests/" + id + "/reject"},
+		{"POST", "/v1/approval-requests/" + id + "/cancel"},
+		{"POST", "/v1/approval-requests/" + id + "/escalate"},
+		{"POST", "/v1/approval-requests/" + id + "/reevaluate"},
+		{"PUT", "/v1/merchants/" + id + "/memberships"},
+		{"GET", "/v1/merchants/" + id + "/memberships"},
+		{"DELETE", "/v1/merchants/" + id + "/memberships/" + id},
+		{"POST", "/v1/approval-delegations"},
+		{"GET", "/v1/approval-delegations"},
+		{"GET", "/v1/approvals/metrics"},
+		{"GET", "/v1/approvals/audit"},
+		{"POST", "/v1/admin/approval-requests/" + id + "/override"},
+		{"POST", "/v1/admin/approval-worker/tick"},
+		{"PUT", "/v1/admin/merchants/" + id + "/control"},
+	}
+
+	for _, tc := range routes {
+		unauthReq := httptest.NewRequest(tc.method, tc.path, nil)
+		unauthReq.RemoteAddr = "198.51.100.12:1234"
+		unauthRR := httptest.NewRecorder()
+		gw.ServeHTTP(unauthRR, unauthReq)
+		if unauthRR.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s without token = %d, want 401", tc.method, tc.path, unauthRR.Code)
+		}
+
+		authReq := httptest.NewRequest(tc.method, tc.path, nil)
+		authReq.RemoteAddr = "198.51.100.12:1234"
+		authReq.Header.Set("Authorization", "Bearer "+token)
+		authRR := httptest.NewRecorder()
+		gw.ServeHTTP(authRR, authReq)
+		if authRR.Code != http.StatusOK || authRR.Header().Get("Proxied-Path") != tc.path {
+			t.Fatalf("%s %s authenticated proxy = %d path=%q, want 200 %q",
+				tc.method, tc.path, authRR.Code, authRR.Header().Get("Proxied-Path"), tc.path)
+		}
+	}
+}

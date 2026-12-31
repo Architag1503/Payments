@@ -82,4 +82,14 @@ func TestComposePaymentEvents(t *testing.T) {
 	if err != nil || !ok || pmsg.UserID != merchantID || pmsg.Subject != "Beneficiary payout succeeded: 3000.00 INR" {
 		t.Fatalf("PayoutSucceeded compose failed: %+v ok=%v err=%v", pmsg, ok, err)
 	}
+
+	apEvt, _ := events.New(walletevents.ApprovalAssigned, pid, walletevents.ApprovalEvent{
+		ApprovalRequestID: pid, MerchantID: merchantID, InitiatedBy: customerID,
+		AssigneeIDs: []uuid.UUID{customerID}, OperationType: "escrow.release",
+		TargetID: pid, AmountMinor: 1000000, Currency: "INR", StageOrder: 1, StageName: "Finance Checker", Status: "PENDING_APPROVAL",
+	})
+	amsg, ok, err := compose(apEvt)
+	if err != nil || !ok || amsg.UserID != customerID || amsg.Subject != "Action required: approval stage 1 (Finance Checker)" {
+		t.Fatalf("ApprovalAssigned compose failed: %+v ok=%v err=%v", amsg, ok, err)
+	}
 }

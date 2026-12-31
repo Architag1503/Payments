@@ -69,7 +69,7 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 17},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 18},
 		{"auth", "AUTH_DATABASE_URL", "auth_app", 4},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
@@ -183,6 +183,14 @@ func TestNeonIntegration(t *testing.T) {
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE payout_attempts", "DELETE FROM payout_attempts")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE escrow_events", "UPDATE escrow_events SET reason = 'x'")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE escrow_events", "DELETE FROM escrow_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_policy_versions", "UPDATE approval_policy_versions SET change_reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_policy_versions", "DELETE FROM approval_policy_versions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_policy_stages", "UPDATE approval_policy_stages SET name = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_request_snapshots", "DELETE FROM approval_request_snapshots")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_decisions", "UPDATE approval_decisions SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_decisions", "DELETE FROM approval_decisions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_audit_events", "UPDATE approval_audit_events SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_audit_events", "DELETE FROM approval_audit_events")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
 
 	// Verify INR & provider_clearing system accounts plus Milestone 3-6 table schemas exist on Neon.
@@ -229,6 +237,15 @@ func TestNeonIntegration(t *testing.T) {
 		t.Fatalf("wallet Milestone 6 tables = %d, want 12 (err=%v)", m6Count, err)
 	}
 	t.Log("[PASS] Milestone 5 & 6 Neon escrow/split/payout tables & append-only grants verified")
+	var m7Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('merchant_controls', 'merchant_memberships', 'payment_refunds', 'approval_policies', 'approval_policy_versions', 'approval_policy_stages', 'approval_requests', 'approval_request_snapshots', 'approval_stages', 'approval_decisions', 'approval_execution_records', 'approval_delegations', 'approval_audit_events')`,
+	).Scan(&m7Count); err != nil || m7Count != 13 {
+		t.Fatalf("wallet Milestone 7 tables = %d, want 13 (err=%v)", m7Count, err)
+	}
+	t.Log("[PASS] Milestone 7 Neon approval workflow, RBAC & payment refund tables + immutable grants verified")
 	var whInCount int
 	if err := pools["webhook"].QueryRow(ctx, `
 		SELECT count(*)::int FROM information_schema.tables

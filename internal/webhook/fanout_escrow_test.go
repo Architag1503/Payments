@@ -26,6 +26,19 @@ func TestEscrowWebhookEventTypesRegistered(t *testing.T) {
 		walletevents.PayoutSucceeded,
 		walletevents.PayoutFailed,
 		walletevents.PayoutReversed,
+		walletevents.ApprovalRequested,
+		walletevents.ApprovalAssigned,
+		walletevents.ApprovalStageCompleted,
+		walletevents.ApprovalApproved,
+		walletevents.ApprovalRejected,
+		walletevents.ApprovalExpiringSoon,
+		walletevents.ApprovalExpired,
+		walletevents.ApprovalEscalated,
+		walletevents.ApprovalCancelled,
+		walletevents.ApprovalOverridden,
+		walletevents.ApprovalExecutionStarted,
+		walletevents.ApprovalExecutionSucceeded,
+		walletevents.ApprovalExecutionFailed,
 	}
 	for _, ev := range required {
 		if !slices.Contains(EventTypes, ev) {
