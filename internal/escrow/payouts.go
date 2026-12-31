@@ -471,6 +471,9 @@ func (s *Service) RetryPayout(ctx context.Context, callerID uuid.UUID, isOps boo
 	if !isOps && cur.MerchantID != callerID {
 		return PayoutInstruction{}, ErrPayoutNotFound
 	}
+	if cur.Status == string(PayoutNotStarted) && cur.ApprovalRequestID != nil {
+		return PayoutInstruction{}, ErrPayoutAwaitingApproval
+	}
 	if cur.SettlementMode != "provider_payout" || cur.Status == string(PayoutSucceeded) || cur.Status == string(PayoutCancelled) || cur.Status == string(PayoutReversed) {
 		return PayoutInstruction{}, ErrPayoutNotRetryable
 	}

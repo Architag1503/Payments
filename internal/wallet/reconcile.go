@@ -105,14 +105,20 @@ var checks = []struct{ name, query string }{
 			GROUP BY currency
 		) h ON h.currency = b.currency
 		WHERE a.kind = 'system' AND a.name = 'escrow_holds' AND b.balance <> coalesce(h.held, 0)`},
-	// Milestone 6: refund_liability matches pending/unknown external escrow refunds.
+	// Milestone 6 + 7: refund_liability matches pending/unknown external escrow AND payment refunds.
 	{"refund_liability_balance", `SELECT b.account_id::text, b.currency, coalesce(r.pending, 0)::bigint, b.balance
 		FROM account_balances b JOIN accounts a ON a.id = b.account_id
 		LEFT JOIN (
-			SELECT currency, sum(amount) AS pending
-			FROM escrow_refunds
-			WHERE destination_type = 'provider_refund'
-			  AND status IN ('PENDING', 'PROCESSING', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+			SELECT currency, sum(amount)::bigint AS pending
+			FROM (
+				SELECT currency, amount FROM escrow_refunds
+				WHERE destination_type = 'provider_refund'
+				  AND status IN ('PENDING', 'PROCESSING', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+				UNION ALL
+				SELECT currency, amount FROM payment_refunds
+				WHERE destination_type = 'provider'
+				  AND status IN ('PENDING', 'PROCESSING', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+			) all_rf
 			GROUP BY currency
 		) r ON r.currency = b.currency
 		WHERE a.kind = 'system' AND a.name = 'refund_liability' AND b.balance <> coalesce(r.pending, 0)`},
@@ -149,6 +155,20 @@ var checks = []struct{ name, query string }{
 		FROM payout_instructions p
 		WHERE p.status IN ('PROCESSING', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
 		  AND p.updated_at < now() - interval '15 minutes'`},
+	// Milestone 7: payment_refunds conservation check (total active/settled refunds cannot exceed payment amount).
+	{"payment_refund_over_limit", `SELECT p.id::text, p.currency, p.amount, coalesce(sum(r.amount), 0)::bigint
+		FROM payments p
+		JOIN payment_refunds r ON r.payment_id = p.id
+		WHERE r.status IN ('PENDING', 'PROCESSING', 'SUCCEEDED', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+		GROUP BY p.id, p.currency, p.amount
+		HAVING sum(r.amount) > p.amount`},
+	// Milestone 7: approved execution instructions stuck beyond 15 minutes require operator attention.
+	{"stale_approval_execution", `SELECT er.id::text, coalesce(ar.currency, ''), 900,
+		extract(epoch FROM now() - er.updated_at)::bigint
+		FROM approval_execution_records er
+		JOIN approval_requests ar ON ar.id = er.approval_request_id
+		WHERE er.status IN ('QUEUED', 'EXECUTING', 'REQUIRES_REVIEW')
+		  AND er.updated_at < now() - interval '15 minutes'`},
 }
 
 // snapshot is a read-only transaction that sees the database as it was when

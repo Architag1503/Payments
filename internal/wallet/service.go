@@ -37,9 +37,15 @@ type Money struct {
 // rules, and uses the Store to persist the results. It knows nothing about
 // HTTP, so every way into the service gets the same rules.
 type Service struct {
-	store *Store
-	user  *uuid.UUID // set by As: the one owner whose wallets we see
-	fx    FX         // set by WithFX
+	store        *Store
+	user         *uuid.UUID // set by As: the one owner whose wallets we see
+	fx           FX         // set by WithFX
+	transferGate TransferApprovalGate
+}
+
+// SetTransferApprovalGate configures optional maker-checker approval gating for wallet transfers.
+func (s *Service) SetTransferApprovalGate(gate TransferApprovalGate) {
+	s.transferGate = gate
 }
 
 // NewService returns a Service that keeps its data in store.
@@ -207,6 +213,16 @@ func (s *Service) Transfer(ctx context.Context, fromID, toID string, amount Mone
 	}
 	if err := v.Err(); err != nil {
 		return Transfer{}, err
+	}
+
+	if s.transferGate != nil {
+		gated, gErr := s.transferGate(ctx, s.store, from, to, amount, transferIdempKeyFromContext(ctx))
+		if gErr != nil {
+			return Transfer{}, gErr
+		}
+		if gated != nil {
+			return Transfer{}, gated
+		}
 	}
 
 	tx, err := s.store.Transfer(ctx, from, to, amount.Amount)

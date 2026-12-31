@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/platform/apperr"
 	"github.com/fiston-user/payments/internal/platform/authn"
 	"github.com/fiston-user/payments/internal/platform/httpx"
@@ -448,8 +449,11 @@ func (h *Handler) cancelSubscription(w http.ResponseWriter, r *http.Request) err
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	sub, err := h.svc.CancelSubscription(r.Context(), callerID, isOps, id, req.Immediate, req.Reason)
+	sub, err := h.svc.CancelSubscription(approval.WithIdempotencyKey(r.Context(), r.Header.Get(idempotency.KeyHeader)), callerID, isOps, id, req.Immediate, req.Reason)
 	if err != nil {
+		if ar, ok := approval.IsApprovalRequired(err); ok {
+			return approval.WriteApprovalRequired(w, r, ar)
+		}
 		return err
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, sub)
@@ -498,8 +502,11 @@ func (h *Handler) changePlan(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	res, err := h.svc.ChangePlan(r.Context(), callerID, isOps, id, req)
+	res, err := h.svc.ChangePlan(approval.WithIdempotencyKey(r.Context(), r.Header.Get(idempotency.KeyHeader)), callerID, isOps, id, req)
 	if err != nil {
+		if ar, ok := approval.IsApprovalRequired(err); ok {
+			return approval.WriteApprovalRequired(w, r, ar)
+		}
 		return err
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, res)

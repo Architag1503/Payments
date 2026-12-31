@@ -300,6 +300,7 @@ type PayoutInstruction struct {
 	ReserveTxID            *uuid.UUID      `json:"reserve_tx_id,omitempty"`
 	SettlementTxID         *uuid.UUID      `json:"settlement_tx_id,omitempty"`
 	ReversalTxID           *uuid.UUID      `json:"reversal_tx_id,omitempty"`
+	ApprovalRequestID      *uuid.UUID      `json:"approval_request_id,omitempty"`
 	AttemptCount           int32           `json:"attempt_count"`
 	MaxAttempts            int32           `json:"max_attempts"`
 	NextAttemptAt          *time.Time      `json:"next_attempt_at,omitempty"`
@@ -590,6 +591,7 @@ func toPayout(r walletdb.PayoutInstruction) PayoutInstruction {
 		ReserveTxID:            r.ReserveTxID,
 		SettlementTxID:         r.SettlementTxID,
 		ReversalTxID:           r.ReversalTxID,
+		ApprovalRequestID:      r.ApprovalRequestID,
 		AttemptCount:           r.AttemptCount,
 		MaxAttempts:            r.MaxAttempts,
 		NextAttemptAt:          toTimePtr(r.NextAttemptAt),

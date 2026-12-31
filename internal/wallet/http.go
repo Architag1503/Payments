@@ -3,6 +3,7 @@ package wallet
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -241,8 +242,17 @@ func (h *Handler) transfer(w http.ResponseWriter, r *http.Request) error {
 	}
 	return h.idempotent(w, r, req, func(svc *Service) (idempotency.Response, error) {
 		amount := Money{Amount: req.Amount, Currency: req.Currency}
-		tr, err := svc.Transfer(r.Context(), req.From, req.To, amount)
+		trCtx := WithTransferIdempotencyKey(r.Context(), r.Header.Get(idempotency.KeyHeader))
+		tr, err := svc.Transfer(trCtx, req.From, req.To, amount)
 		if err != nil {
+			var gated *TransferApprovalRequired
+			if errors.As(err, &gated) {
+				return idempotency.JSON(http.StatusAccepted, map[string]any{
+					"status":              "APPROVAL_REQUIRED",
+					"approval_request_id": gated.ApprovalRequestID,
+					"approval_request":    gated.ApprovalRequest,
+				})
+			}
 			return idempotency.Response{}, err
 		}
 		return idempotency.JSON(http.StatusCreated, transferResponse{

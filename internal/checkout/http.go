@@ -44,6 +44,8 @@ func (h *Handler) RegisterAuthenticated(mux *http.ServeMux) {
 	mux.Handle("GET /v1/payments/{id}", httpx.HandlerFunc(h.getPayment))
 	mux.Handle("GET /v1/payments/{id}/receipt", httpx.HandlerFunc(h.getPaymentReceipt))
 	mux.Handle("POST /v1/payments/{id}/verify", httpx.HandlerFunc(h.verifyPayment))
+	mux.Handle("POST /v1/payments/{id}/refund", httpx.HandlerFunc(h.refundPayment))
+	mux.Handle("GET /v1/payments/{id}/refunds", httpx.HandlerFunc(h.listPaymentRefunds))
 	mux.Handle("GET /v1/analytics/payments", httpx.HandlerFunc(h.analytics))
 }
 

@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/apperr"
 	"github.com/fiston-user/payments/internal/platform/idempotency"
@@ -104,6 +105,7 @@ type Service struct {
 	auth         WalletAuthenticator
 	subHook      SubscriptionPaymentHook
 	escrowHook   EscrowPaymentHook
+	approvals    *approval.Service
 	baseURL      string
 	sessionTTL   time.Duration
 	staleTimeout time.Duration

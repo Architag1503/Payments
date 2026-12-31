@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/checkout"
 	"github.com/fiston-user/payments/internal/platform/apperr"
 	"github.com/fiston-user/payments/internal/platform/authn"
@@ -280,6 +281,9 @@ func (h *Handler) releaseEscrow(w http.ResponseWriter, r *http.Request) error {
 	}
 	res, err := h.svc.ReleaseFunds(r.Context(), callerID, isAdmin, id, key, req)
 	if err != nil {
+		if ar, ok := approval.IsApprovalRequired(err); ok {
+			return approval.WriteApprovalRequired(w, r, ar)
+		}
 		return err
 	}
 	if res.Replayed {
@@ -305,6 +309,9 @@ func (h *Handler) refundEscrow(w http.ResponseWriter, r *http.Request) error {
 	}
 	res, err := h.svc.RefundFunds(r.Context(), callerID, isAdmin, id, key, req)
 	if err != nil {
+		if ar, ok := approval.IsApprovalRequired(err); ok {
+			return approval.WriteApprovalRequired(w, r, ar)
+		}
 		return err
 	}
 	if res.Replayed {
@@ -490,8 +497,11 @@ func (h *Handler) updateSplitConfig(w http.ResponseWriter, r *http.Request) erro
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return err
 	}
-	res, err := h.svc.UpdateSplitConfiguration(r.Context(), callerID, id, req)
+	res, err := h.svc.UpdateSplitConfiguration(approval.WithIdempotencyKey(r.Context(), r.Header.Get(idempotency.KeyHeader)), callerID, id, req)
 	if err != nil {
+		if ar, ok := approval.IsApprovalRequired(err); ok {
+			return approval.WriteApprovalRequired(w, r, ar)
+		}
 		return err
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, res)

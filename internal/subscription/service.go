@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/checkout"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/apperr"
@@ -52,6 +53,7 @@ type Service struct {
 	providers     *provider.Registry
 	router        *routing.Service
 	keys          *idempotency.Store
+	approvals     *approval.Service
 	tax           TaxCalculator
 	leaseDuration time.Duration
 	catchupPolicy CatchupPolicy
@@ -787,7 +789,10 @@ func (s *Service) ListSubscriptionEvents(ctx context.Context, callerID uuid.UUID
 // CancelSubscription cancels a subscription either immediately or cleanly at current period end.
 func (s *Service) CancelSubscription(ctx context.Context, callerID uuid.UUID, isOps bool, subID uuid.UUID, immediate bool, reason string) (Subscription, error) {
 	now := s.nowUTC()
-	var updated walletdb.Subscription
+	var (
+		updated walletdb.Subscription
+		gated   *approval.ApprovalRequiredError
+	)
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		sub, err := q.LockSubscriptionByID(ctx, subID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -802,6 +807,32 @@ func (s *Service) CancelSubscription(ctx context.Context, callerID uuid.UUID, is
 		if SubscriptionStatus(sub.Status).Final() {
 			updated = sub
 			return nil
+		}
+		if s.approvals != nil && !approval.IsApprovalBypassed(ctx) {
+			idKey := approval.IdempotencyKeyFromContext(ctx, fmt.Sprintf("sub-cancel:%s:%v", sub.ID, immediate))
+			ar, gErr := s.approvals.CheckOrGateTx(ctx, tx, q, approval.CheckGateInput{
+				MerchantID:    sub.MerchantID,
+				ActorID:       callerID,
+				OperationType: approval.OpSubscriptionCancel,
+				TargetType:    "subscription",
+				TargetID:      sub.ID,
+				AmountMinor:   sub.AmountMinor,
+				Currency:      sub.Currency,
+				CanonicalParams: map[string]any{
+					"subscription_id": sub.ID.String(),
+					"immediate":       immediate,
+					"reason":          strings.TrimSpace(reason),
+				},
+				IdempotencyKey: idKey,
+				Reason:         strings.TrimSpace(reason),
+			})
+			if gErr != nil {
+				return gErr
+			}
+			if ar != nil {
+				gated = ar
+				return nil
+			}
 		}
 
 		actorType := "merchant"
@@ -892,6 +923,9 @@ func (s *Service) CancelSubscription(ctx context.Context, callerID uuid.UUID, is
 	})
 	if err != nil {
 		return Subscription{}, err
+	}
+	if gated != nil {
+		return Subscription{}, gated
 	}
 	return toSubscription(updated), nil
 }
@@ -1063,12 +1097,15 @@ func (s *Service) ChangePlan(ctx context.Context, callerID uuid.UUID, isOps bool
 	}
 
 	now := s.nowUTC()
-	var updated walletdb.Subscription
-	var newPlan walletdb.SubscriptionPlan
-	var prorationRes *ProrationResult
-	var adjInv *walletdb.Invoice
-	var adjJob *walletdb.BillingJob
-	var immediateApplied bool
+	var (
+		updated          walletdb.Subscription
+		newPlan          walletdb.SubscriptionPlan
+		prorationRes     *ProrationResult
+		adjInv           *walletdb.Invoice
+		adjJob           *walletdb.BillingJob
+		immediateApplied bool
+		gated            *approval.ApprovalRequiredError
+	)
 
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		sub, err := q.LockSubscriptionByID(ctx, subID)
@@ -1105,6 +1142,29 @@ func (s *Service) ChangePlan(ctx context.Context, callerID uuid.UUID, isOps bool
 		newPrice, err := q.GetSubscriptionPriceByID(ctx, *newPlan.ActivePriceVersionID)
 		if err != nil {
 			return ErrPlanInactive
+		}
+
+		if s.approvals != nil && !approval.IsApprovalBypassed(ctx) {
+			idKey := approval.IdempotencyKeyFromContext(ctx, fmt.Sprintf("sub-plan:%s:%s", sub.ID, newPlan.ID))
+			ar, gErr := s.approvals.CheckOrGateTx(ctx, tx, q, approval.CheckGateInput{
+				MerchantID:      sub.MerchantID,
+				ActorID:         callerID,
+				OperationType:   approval.OpSubscriptionPlanChange,
+				TargetType:      "subscription",
+				TargetID:        sub.ID,
+				AmountMinor:     newPrice.AmountMinor,
+				Currency:        sub.Currency,
+				CanonicalParams: req,
+				IdempotencyKey:  idKey,
+				Reason:          "subscription plan change to " + newPlan.Name,
+			})
+			if gErr != nil {
+				return gErr
+			}
+			if ar != nil {
+				gated = ar
+				return nil
+			}
 		}
 
 		policy := ProrationPolicy(sub.ProrationPolicy)
@@ -1254,6 +1314,9 @@ func (s *Service) ChangePlan(ctx context.Context, callerID uuid.UUID, isOps bool
 	})
 	if err != nil {
 		return ChangePlanResult{}, err
+	}
+	if gated != nil {
+		return ChangePlanResult{}, gated
 	}
 
 	eff := updated.CurrentPeriodEnd

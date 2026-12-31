@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/checkout"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/apperr"
@@ -55,6 +56,7 @@ type Service struct {
 	providers     *provider.Registry
 	router        *routing.Service
 	keys          *idempotency.Store
+	approvals     *approval.Service
 	leaseDuration time.Duration
 	retrySchedule []time.Duration
 	logger        *slog.Logger
@@ -469,7 +471,10 @@ func (s *Service) CreateSplitConfiguration(ctx context.Context, merchantID uuid.
 
 // UpdateSplitConfiguration creates an immutable new version (current_version + 1) while preserving past versions.
 func (s *Service) UpdateSplitConfiguration(ctx context.Context, merchantID, configID uuid.UUID, req UpsertSplitConfigInput) (SplitConfiguration, error) {
-	var out SplitConfiguration
+	var (
+		out   SplitConfiguration
+		gated *approval.ApprovalRequiredError
+	)
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		curRow, err := q.LockSplitConfigurationByID(ctx, configID)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && curRow.MerchantID != merchantID) {
@@ -507,6 +512,29 @@ func (s *Service) UpdateSplitConfiguration(ctx context.Context, merchantID, conf
 		spec, err := s.buildAndValidateSpecTx(ctx, q, merchantID, curRow.ID, nextVer, cur, req.PlatformFeeBps, req.PlatformFeeFixedMinor, feeMode, remPolicy, remBen, rounding, req.Rules)
 		if err != nil {
 			return err
+		}
+
+		if s.approvals != nil && !approval.IsApprovalBypassed(ctx) {
+			idKey := approval.IdempotencyKeyFromContext(ctx, fmt.Sprintf("split-config:%s:v%d", curRow.ID, nextVer))
+			ar, gErr := s.approvals.CheckOrGateTx(ctx, tx, q, approval.CheckGateInput{
+				MerchantID:      merchantID,
+				ActorID:         merchantID,
+				OperationType:   approval.OpSplitConfigChange,
+				TargetType:      "split_configuration",
+				TargetID:        curRow.ID,
+				AmountMinor:     0,
+				Currency:        cur,
+				CanonicalParams: req,
+				IdempotencyKey:  idKey,
+				Reason:          fmt.Sprintf("update split config %s to v%d", name, nextVer),
+			})
+			if gErr != nil {
+				return gErr
+			}
+			if ar != nil {
+				gated = ar
+				return nil
+			}
 		}
 		updated, err := q.UpdateSplitConfigurationHeader(ctx, walletdb.UpdateSplitConfigurationHeaderParams{
 			Name:                   name,
@@ -550,7 +578,13 @@ func (s *Service) UpdateSplitConfiguration(ctx context.Context, merchantID, conf
 		out = toSplitConfig(updated, summaries)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return SplitConfiguration{}, err
+	}
+	if gated != nil {
+		return SplitConfiguration{}, gated
+	}
+	return out, nil
 }
 
 // GetSplitConfiguration returns split configuration and its rules/versions for an owning merchant or ops.
@@ -2211,7 +2245,10 @@ func (s *Service) executeRelease(
 	idempotencyKey string,
 	req ReleaseInput,
 ) (ReleaseResult, error) {
-	var out ReleaseResult
+	var (
+		out   ReleaseResult
+		gated *approval.ApprovalRequiredError
+	)
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		e, err := q.LockEscrowByID(ctx, escrowID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -2266,6 +2303,36 @@ func (s *Service) executeRelease(
 		}
 		if relAmt <= 0 || relAmt > rem {
 			return ErrInsufficientHeld
+		}
+
+		// Configurable maker-checker gate before moving held funds or releasing allocations.
+		if !disputeBypass && s.approvals != nil && !approval.IsApprovalBypassed(ctx) {
+			ar, gErr := s.approvals.CheckOrGateTx(ctx, tx, q, approval.CheckGateInput{
+				MerchantID:    e.MerchantID,
+				ActorID:       callerID,
+				OperationType: approval.OpEscrowRelease,
+				TargetType:    "escrow",
+				TargetID:      e.ID,
+				AmountMinor:   relAmt,
+				Currency:      e.Currency,
+				CanonicalParams: map[string]any{
+					"escrow_id":        e.ID.String(),
+					"amount":           relAmt,
+					"currency":         e.Currency,
+					"full":             req.Full,
+					"reason":           strings.TrimSpace(req.Reason),
+					"dispatch_payouts": req.DispatchPayouts,
+				},
+				IdempotencyKey: idempotencyKey,
+				Reason:         strings.TrimSpace(req.Reason),
+			})
+			if gErr != nil {
+				return gErr
+			}
+			if ar != nil {
+				gated = ar
+				return nil
+			}
 		}
 
 		relType := "partial"
@@ -2460,6 +2527,44 @@ func (s *Service) executeRelease(
 				if err != nil {
 					return err
 				}
+				if poStatus == string(PayoutQueued) && s.approvals != nil {
+					// Check optional payout.initiate policy independently of escrow.release.
+					checkCtx := approval.WithoutApprovalBypass(ctx)
+					ar, gErr := s.approvals.CheckOrGateTx(checkCtx, tx, q, approval.CheckGateInput{
+						MerchantID:    e.MerchantID,
+						ActorID:       callerID,
+						OperationType: approval.OpPayoutInitiate,
+						TargetType:    "payout",
+						TargetID:      poRow.ID,
+						AmountMinor:   poRow.Amount,
+						Currency:      poRow.Currency,
+						RecipientRef:  ben.ProviderBeneficiaryRef,
+						CanonicalParams: map[string]any{
+							"payout_id":                poRow.ID.String(),
+							"beneficiary_id":           ben.ID.String(),
+							"provider_beneficiary_ref": ben.ProviderBeneficiaryRef,
+							"amount":                   poRow.Amount,
+							"currency":                 poRow.Currency,
+						},
+						IdempotencyKey: poRow.IdempotencyKey,
+						Reason:         "external beneficiary payout initiation",
+					})
+					if gErr != nil {
+						return gErr
+					}
+					if ar != nil {
+						apReqID := ar.Request.ID
+						gatedPO, sErr := q.SetPayoutApprovalGate(ctx, walletdb.SetPayoutApprovalGateParams{
+							ID:                poRow.ID,
+							ApprovalRequestID: &apReqID,
+						})
+						if sErr != nil {
+							return sErr
+						}
+						poRow = gatedPO
+						poStatus = string(PayoutNotStarted)
+					}
+				}
 				savedPayouts = append(savedPayouts, toPayout(poRow))
 				if poStatus == string(PayoutQueued) {
 					_ = wallet.EnqueueOutbox(ctx, q, walletevents.PayoutQueued, poRow.ID, walletevents.PayoutEvent{
@@ -2560,7 +2665,13 @@ func (s *Service) executeRelease(
 		}
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return ReleaseResult{}, err
+	}
+	if gated != nil {
+		return ReleaseResult{}, gated
+	}
+	return out, nil
 }
 
 // RefundInput configures full or partial refund of remaining held escrow funds.
@@ -2602,12 +2713,16 @@ func (s *Service) executeRefund(
 	idempotencyKey string,
 	req RefundInput,
 ) (RefundResult, error) {
-	var out RefundResult
-	var needProviderCall bool
-	var refundRow walletdb.EscrowRefund
-	var paymentRef, providerCode string
-	var origPayAmount int64
-	var fencingToken int64
+	var (
+		out              RefundResult
+		gated            *approval.ApprovalRequiredError
+		needProviderCall bool
+		refundRow        walletdb.EscrowRefund
+		paymentRef       string
+		providerCode     string
+		origPayAmount    int64
+		fencingToken     int64
+	)
 
 	// Tx1: Validate balance, lock escrow, reserve refund_liability (or settle immediately if wallet-funded).
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
@@ -2655,6 +2770,37 @@ func (s *Service) executeRefund(
 		}
 		if rfAmt <= 0 || rfAmt > rem {
 			return ErrInsufficientHeld
+		}
+
+		// Configurable maker-checker gate before reserving or refunding escrow balances.
+		if !disputeBypass && s.approvals != nil && !approval.IsApprovalBypassed(ctx) {
+			ar, gErr := s.approvals.CheckOrGateTx(ctx, tx, q, approval.CheckGateInput{
+				MerchantID:      e.MerchantID,
+				ActorID:         callerID,
+				OperationType:   approval.OpEscrowRefund,
+				TargetType:      "escrow",
+				TargetID:        e.ID,
+				AmountMinor:     rfAmt,
+				Currency:        e.Currency,
+				RecipientUserID: e.CustomerID,
+				CanonicalParams: map[string]any{
+					"escrow_id": e.ID.String(),
+					"amount":    rfAmt,
+					"currency":  e.Currency,
+					"full":      req.Full,
+					"reason":    strings.TrimSpace(req.Reason),
+					"scenario":  strings.TrimSpace(req.Scenario),
+				},
+				IdempotencyKey: idempotencyKey,
+				Reason:         strings.TrimSpace(req.Reason),
+			})
+			if gErr != nil {
+				return gErr
+			}
+			if ar != nil {
+				gated = ar
+				return nil
+			}
 		}
 
 		rfType := "partial"
@@ -2865,8 +3011,14 @@ func (s *Service) executeRefund(
 		out = RefundResult{Escrow: toEscrow(updatedE), Refund: toEscrowRefund(rfRow)}
 		return nil
 	})
-	if err != nil || !needProviderCall || fencingToken == 0 {
+	if err != nil {
 		return out, err
+	}
+	if gated != nil {
+		return RefundResult{}, gated
+	}
+	if !needProviderCall || fencingToken == 0 {
+		return out, nil
 	}
 
 	// Step 2 (Outside DB transaction): call provider RefundPayment.
