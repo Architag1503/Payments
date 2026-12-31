@@ -296,6 +296,17 @@ Paynest includes native **Payment Links**, lightweight Go server-rendered **Host
 
 ---
 
+## Escrow & Split Payments (Milestone 6)
+
+Paynest extends the existing `wallet` service (`internal/escrow`), double-entry ledger, `checkout`, `routing`, `provider`, `webhook`, `notification`, and `gateway` pipelines with financial-grade escrow holds and multi-party split payouts without adding any microservice or parallel ledger:
+
+- **Escrow Lifecycle & Ledger Holds:** Formal state machine (`CREATED` -> `AWAITING_PAYMENT` -> `FUNDED` / `HELD` -> `PARTIALLY_RELEASED` / `RELEASED` / `PARTIALLY_REFUNDED` / `REFUNDED` / `DISPUTED` / `EXPIRED` / `CANCELLED` / `FAILED`) backed by dedicated system ledger accounts (`escrow_clearing`, `escrow_holds`, `refund_liability`, `beneficiary_payable`, `escrow_fees`) and non-spendable hold accounting (`GET /v1/wallets/{id}/escrow-balance`).
+- **Deterministic Split Allocation Engine:** Rational `math/big` calculation supporting percentage (`bps` and exact decimals), fixed minor units, mixed allocations, platform fees, configurable remainder policies (`first_priority`, `largest_share`, `designated_beneficiary`, `merchant`, `exact_match`), and immutable split configuration versions & historical allocation snapshots (`internal/escrow/split.go`).
+- **Capability-Gated Provider & Payout Orchestration:** Explicit capability checks (`SupportsDelayedCapture`, `SupportsPartialCapture`, `SupportsPayouts`, `SupportsPayoutStatusLookup`, `SupportsPayoutReversal`), pre-retry upstream status verification on ambiguous timeouts (`UNKNOWN`), fencing-token worker lease recovery, idempotency keys, and full 7-check ledger reconciliation.
+- **API & Docs:** [`docs/milestone-6/`](docs/milestone-6/completion-report.md) · [`api/openapi-milestone6.yaml`](api/openapi-milestone6.yaml) · [`api/escrow-split.http`](api/escrow-split.http) · [`deploy/prometheus/alerts-escrow.yml`](deploy/prometheus/alerts-escrow.yml) · [`scripts/milestone6-demo.ps1`](scripts/milestone6-demo.ps1)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):
