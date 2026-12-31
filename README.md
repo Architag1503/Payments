@@ -307,6 +307,17 @@ Paynest extends the existing `wallet` service (`internal/escrow`), double-entry 
 
 ---
 
+## Approval Workflow & Maker-Checker Controls (Milestone 7)
+
+Paynest extends `cmd/wallet` ([`internal/approval`](internal/approval/service.go)) with configurable, enterprise maker-checker governance across refunds, escrow releases/refunds, split configuration changes, beneficiary payouts, wallet transfers, subscriptions, and policy activations:
+
+- **Versioned Policy Engine & State Machine:** Sequential and parallel multi-level stages, currency-explicit minor-unit thresholds, deterministic priority matching, immutable policy version snapshots (`policy_version_id`), and strict 12-state transitions (`DRAFT` -> `PENDING_APPROVAL` -> `IN_REVIEW` -> `APPROVED` -> `EXECUTION_QUEUED` -> `EXECUTING` -> `EXECUTION_SUCCEEDED` / `EXECUTION_FAILED` / `EXECUTION_REQUIRES_REVIEW`).
+- **Live Server-Side RBAC & Tamper Protection:** Per-merchant memberships (`merchant_memberships`) and suspension controls (`merchant_controls`) checked live on every decision and dispatch, canonical SHA-256 + HMAC snapshot verification (`WALLET_APPROVAL_HMAC_KEY`), separation of duties (blocking maker self-approval, beneficiary self-approval, policy-creator self-activation, self-privilege escalation, and service account approvals), and time-bounded delegations inheriting maker-checker rules.
+- **Durable Execution & Standalone Payment Refunds:** Worker lease recovery with monotonic fencing tokens (`approval-worker`), auto-expiry and escalation sweeps, outbox-backed notifications and webhooks, and standalone checkout refunds (`POST /v1/payments/{id}/refund`, `payment_refunds` reconciled in `refund_liability`).
+- **API & Docs:** [`docs/milestone-7/`](docs/milestone-7/completion-report.md) · [`api/openapi-milestone7.yaml`](api/openapi-milestone7.yaml) · [`api/approvals.http`](api/approvals.http) · [`deploy/prometheus/alerts-approval.yml`](deploy/prometheus/alerts-approval.yml) · [`scripts/milestone7-demo.ps1`](scripts/milestone7-demo.ps1)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):

@@ -1,0 +1,235 @@
+openapi: 3.1.0
+info:
+  title: Paynest Milestone 7 — Enterprise Approval Workflow & Maker-Checker API
+  version: 1.0.0
+  description: >
+    Versioned multi-level Approval Policies, Maker-Checker Separation of Duties,
+    Cryptographic SHA-256 + HMAC Snapshot Integrity, Live Server-Side Merchant RBAC
+    Memberships, Time-Bounded Delegations, Durable Fenced Execution Dispatch,
+    Immutable Audit History, and Standalone Payment Refunds.
+servers:
+  - url: http://localhost:8080
+    description: Local Gateway Edge
+security:
+  - bearerAuth: []
+paths:
+  /v1/payments/{id}/refund:
+    post:
+      summary: Refund a Succeeded Checkout Payment (requires Idempotency-Key; returns 202 APPROVAL_REQUIRED when policy applies)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Payment refund settled or submitted to provider }
+        "202": { description: Held for maker-checker approval prior to execution }
+  /v1/payments/{id}/refunds:
+    get:
+      summary: List Payment Refunds for a Checkout Payment
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Payment refunds list }
+  /v1/approval-policies:
+    post:
+      summary: Create Versioned Approval Policy (version 1)
+      responses:
+        "201": { description: Policy created }
+    get:
+      summary: List Merchant Approval Policies
+      parameters:
+        - { in: query, name: merchant_id, schema: { type: string, format: uuid } }
+        - { in: query, name: operation_type, schema: { type: string } }
+        - { in: query, name: active_only, schema: { type: boolean } }
+      responses:
+        "200": { description: Policy list }
+  /v1/approval-policies/{id}:
+    get:
+      summary: Retrieve Policy with Immutable Version History & Stages
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Policy and version history }
+    put:
+      summary: Append Immutable Policy Version (existing requests retain snapshotted version)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: New policy version appended }
+  /v1/approval-policies/{id}/activate:
+    post:
+      summary: Activate Specific Policy Version (returns 202 if require_activation_approval=true or policy.activate policy applies)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Policy version activated }
+        "202": { description: Policy activation awaiting dual-control approval }
+  /v1/approval-policies/{id}/deactivate:
+    post:
+      summary: Deactivate Approval Policy
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Policy deactivated }
+  /v1/approval-policies/preview:
+    post:
+      summary: Dry-Run Deterministic Policy Match Preview
+      responses:
+        "200": { description: Matched policy version and stages }
+  /v1/approval-requests:
+    post:
+      summary: Create Standalone Approval Request (requires Idempotency-Key)
+      parameters: [{ in: header, name: Idempotency-Key, required: true, schema: { type: string } }]
+      responses:
+        "201": { description: Approval request created }
+    get:
+      summary: List Approval Requests (paginated by cursor)
+      parameters:
+        - { in: query, name: merchant_id, schema: { type: string, format: uuid } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: operation_type, schema: { type: string } }
+        - { in: query, name: initiated_by, schema: { type: string, format: uuid } }
+        - { in: query, name: cursor, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer } }
+      responses:
+        "200": { description: Paginated approval requests }
+  /v1/approval-requests/pending:
+    get:
+      summary: List Pending Approval Tasks Assigned to Current Authenticated User
+      responses:
+        "200": { description: Active approval tasks awaiting user decision }
+  /v1/approval-requests/{id}:
+    get:
+      summary: Get Full Approval Request Detail (Snapshot, Stages, Decisions, Execution, Audit)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Approval request detail }
+  /v1/approval-requests/{id}/approve:
+    post:
+      summary: Submit Checker Approval Decision (requires Idempotency-Key; identity derived strictly from JWT)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Decision recorded; queues durable execution once all stages pass }
+        "403": { description: Unauthorized or revoked membership }
+        "422": { description: Maker-checker / self-approval / expiry / integrity rule violation }
+  /v1/approval-requests/{id}/reject:
+    post:
+      summary: Reject Approval Request with Reason (requires Idempotency-Key)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Request rejected }
+  /v1/approval-requests/{id}/cancel:
+    post:
+      summary: Cancel Eligible Pre-Execution Approval Request
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Request cancelled }
+  /v1/approval-requests/{id}/escalate:
+    post:
+      summary: Escalate Overdue Approval Request to Authorized Escalation Role
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Escalated }
+  /v1/approval-requests/{id}/reevaluate:
+    post:
+      summary: Controlled Policy Re-Evaluation under PermPolicyActivate
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Re-evaluated to latest active policy version }
+  /v1/approval-requests/{id}/history:
+    get:
+      summary: Retrieve Immutable Decisions & Audit Trail for Request
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Audit events and decisions }
+  /v1/approval-requests/{id}/stage:
+    get:
+      summary: Retrieve Active and Historical Approval Stages
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Stage definitions and progress }
+  /v1/approval-requests/{id}/eligible-approvers:
+    get:
+      summary: Retrieve Live Active Eligible Approvers for Request Active Stages
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Eligible approver user IDs }
+  /v1/approval-requests/{id}/execution:
+    get:
+      summary: Retrieve Durable Execution Record & Originating Service Outcome
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Execution status and ledger reference }
+  /v1/merchants/{merchant_id}/memberships:
+    put:
+      summary: Assign or Update Merchant Member Role & Explicit Permissions
+      parameters: [{ in: path, name: merchant_id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Membership updated }
+    get:
+      summary: List Merchant RBAC Memberships
+      parameters: [{ in: path, name: merchant_id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Membership list }
+  /v1/merchants/{merchant_id}/memberships/{user_id}:
+    delete:
+      summary: Immediately Revoke Merchant Membership (takes effect on next request inside JWT TTL)
+      parameters:
+        - { in: path, name: merchant_id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: user_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Membership revoked }
+  /v1/approval-delegations:
+    post:
+      summary: Grant Time-Bounded Approval Delegation (cannot bypass maker-checker)
+      responses:
+        "201": { description: Delegation created }
+    get:
+      summary: List Active & Historical Delegations
+      responses:
+        "200": { description: Delegation list }
+  /v1/approval-delegations/{id}:
+    delete:
+      summary: Revoke Approval Delegation
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Delegation revoked }
+  /v1/approvals/metrics:
+    get:
+      summary: Approval Backlog & Execution Summary Metrics
+      responses:
+        "200": { description: Metrics summary }
+  /v1/approvals/audit:
+    get:
+      summary: Immutable Approval Audit History
+      responses:
+        "200": { description: Audit events }
+  /v1/admin/merchants/{merchant_id}/control:
+    put:
+      summary: Suspend or Activate Merchant Approval Controls (admin role required)
+      parameters: [{ in: path, name: merchant_id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Control status updated }
+  /v1/admin/approval-requests/{id}/override:
+    post:
+      summary: Explicit Audited Administrative Override (requires PermAdminOverride & non-maker identity)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Override applied and execution queued }
+  /v1/admin/approval-requests/{id}/execute:
+    post:
+      summary: Deterministically Claim and Dispatch Approved Execution Instruction
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Execution outcome }
+  /v1/admin/approval-worker/tick:
+    post:
+      summary: Trigger Worker Sweep (Lease Recovery, Expiries, Escalations, Execution Dispatch)
+      responses:
+        "200": { description: Worker sweep summary }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
