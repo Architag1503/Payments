@@ -243,6 +243,7 @@ WITH picked AS (
     FROM payout_instructions
     WHERE settlement_mode = 'provider_payout'
       AND status IN ('QUEUED', 'FAILED', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+      AND approval_request_id IS NULL
       AND attempt_count < max_attempts
       AND (next_attempt_at IS NULL OR next_attempt_at <= $1::timestamptz)
     ORDER BY next_attempt_at ASC NULLS FIRST, created_at ASC, id ASC
@@ -257,7 +258,7 @@ SET status = CASE WHEN p.status IN ('QUEUED', 'FAILED') THEN 'PROCESSING' ELSE p
     updated_at = now()
 FROM picked
 WHERE p.id = picked.id
-RETURNING p.id, p.escrow_id, p.escrow_release_id, p.split_allocation_id, p.merchant_id, p.beneficiary_id, p.settlement_mode, p.wallet_id, p.provider_code, p.provider_beneficiary_ref, p.payout_method, p.amount, p.currency, p.status, p.provider_payout_ref, p.idempotency_key, p.reserve_tx_id, p.settlement_tx_id, p.reversal_tx_id, p.attempt_count, p.max_attempts, p.next_attempt_at, p.lease_owner, p.lease_expires_at, p.fencing_token, p.failure_code, p.failure_reason, p.safe_metadata, p.created_at, p.updated_at, p.completed_at
+RETURNING p.id, p.escrow_id, p.escrow_release_id, p.split_allocation_id, p.merchant_id, p.beneficiary_id, p.settlement_mode, p.wallet_id, p.provider_code, p.provider_beneficiary_ref, p.payout_method, p.amount, p.currency, p.status, p.provider_payout_ref, p.idempotency_key, p.reserve_tx_id, p.settlement_tx_id, p.reversal_tx_id, p.attempt_count, p.max_attempts, p.next_attempt_at, p.lease_owner, p.lease_expires_at, p.fencing_token, p.failure_code, p.failure_reason, p.safe_metadata, p.created_at, p.updated_at, p.completed_at, p.approval_request_id
 `
 
 type ClaimDuePayoutInstructionsParams struct {
@@ -313,6 +314,7 @@ func (q *Queries) ClaimDuePayoutInstructions(ctx context.Context, arg ClaimDuePa
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompletedAt,
+			&i.ApprovalRequestID,
 		); err != nil {
 			return nil, err
 		}
@@ -334,8 +336,9 @@ SET status = CASE WHEN status IN ('NOT_STARTED', 'QUEUED', 'FAILED') THEN 'PROCE
 WHERE id = $3
   AND settlement_mode = 'provider_payout'
   AND status IN ('NOT_STARTED', 'QUEUED', 'FAILED', 'UNKNOWN', 'REQUIRES_RECONCILIATION', 'PENDING')
+  AND NOT (status = 'NOT_STARTED' AND approval_request_id IS NOT NULL)
   AND (lease_expires_at IS NULL OR lease_expires_at <= $4::timestamptz)
-RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
 `
 
 type ClaimPayoutInstructionByIDParams struct {
@@ -385,6 +388,7 @@ func (q *Queries) ClaimPayoutInstructionByID(ctx context.Context, arg ClaimPayou
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }
@@ -888,7 +892,7 @@ VALUES (
     $11, $12, $13, $14, $15, $16,
     $17, $18
 )
-RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
 `
 
 type CreatePayoutInstructionParams struct {
@@ -966,6 +970,7 @@ func (q *Queries) CreatePayoutInstruction(ctx context.Context, arg CreatePayoutI
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }
@@ -1484,7 +1489,7 @@ func (q *Queries) GetPaymentByEscrowOpenOrSucceeded(ctx context.Context, escrowI
 }
 
 const getPayoutInstructionByID = `-- name: GetPayoutInstructionByID :one
-SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at FROM payout_instructions
+SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id FROM payout_instructions
 WHERE id = $1
 `
 
@@ -1523,6 +1528,7 @@ func (q *Queries) GetPayoutInstructionByID(ctx context.Context, id uuid.UUID) (P
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }
@@ -2392,7 +2398,7 @@ func (q *Queries) ListPayoutAttempts(ctx context.Context, payoutID uuid.UUID) ([
 }
 
 const listPayoutInstructions = `-- name: ListPayoutInstructions :many
-SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at FROM payout_instructions
+SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id FROM payout_instructions
 WHERE ($1::boolean = false OR merchant_id = $2::uuid)
   AND ($3::boolean = false OR escrow_id = $4::uuid)
   AND ($5::boolean = false OR beneficiary_id = $6::uuid)
@@ -2462,6 +2468,7 @@ func (q *Queries) ListPayoutInstructions(ctx context.Context, arg ListPayoutInst
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompletedAt,
+			&i.ApprovalRequestID,
 		); err != nil {
 			return nil, err
 		}
@@ -2923,7 +2930,7 @@ func (q *Queries) LockEscrowRefundByID(ctx context.Context, id uuid.UUID) (Escro
 }
 
 const lockPayoutInstructionByID = `-- name: LockPayoutInstructionByID :one
-SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at FROM payout_instructions
+SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id FROM payout_instructions
 WHERE id = $1
 FOR UPDATE
 `
@@ -2963,12 +2970,13 @@ func (q *Queries) LockPayoutInstructionByID(ctx context.Context, id uuid.UUID) (
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }
 
 const lockPayoutInstructionByProviderRef = `-- name: LockPayoutInstructionByProviderRef :one
-SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at FROM payout_instructions
+SELECT id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id FROM payout_instructions
 WHERE provider_code = $1 AND provider_payout_ref = $2
 FOR UPDATE
 `
@@ -3013,6 +3021,7 @@ func (q *Queries) LockPayoutInstructionByProviderRef(ctx context.Context, arg Lo
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }
@@ -3064,7 +3073,7 @@ SET status = CASE
 WHERE status = 'PROCESSING'
   AND lease_expires_at IS NOT NULL
   AND lease_expires_at <= $1::timestamptz
-RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
 `
 
 func (q *Queries) RecoverExpiredPayoutLeases(ctx context.Context, now time.Time) ([]PayoutInstruction, error) {
@@ -3108,6 +3117,7 @@ func (q *Queries) RecoverExpiredPayoutLeases(ctx context.Context, now time.Time)
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompletedAt,
+			&i.ApprovalRequestID,
 		); err != nil {
 			return nil, err
 		}
@@ -3117,6 +3127,55 @@ func (q *Queries) RecoverExpiredPayoutLeases(ctx context.Context, now time.Time)
 		return nil, err
 	}
 	return items, nil
+}
+
+const releasePayoutApprovalGate = `-- name: ReleasePayoutApprovalGate :one
+UPDATE payout_instructions
+SET status = 'QUEUED',
+    next_attempt_at = now(),
+    updated_at = now()
+WHERE id = $1 AND status = 'NOT_STARTED'
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
+`
+
+func (q *Queries) ReleasePayoutApprovalGate(ctx context.Context, id uuid.UUID) (PayoutInstruction, error) {
+	row := q.db.QueryRow(ctx, releasePayoutApprovalGate, id)
+	var i PayoutInstruction
+	err := row.Scan(
+		&i.ID,
+		&i.EscrowID,
+		&i.EscrowReleaseID,
+		&i.SplitAllocationID,
+		&i.MerchantID,
+		&i.BeneficiaryID,
+		&i.SettlementMode,
+		&i.WalletID,
+		&i.ProviderCode,
+		&i.ProviderBeneficiaryRef,
+		&i.PayoutMethod,
+		&i.Amount,
+		&i.Currency,
+		&i.Status,
+		&i.ProviderPayoutRef,
+		&i.IdempotencyKey,
+		&i.ReserveTxID,
+		&i.SettlementTxID,
+		&i.ReversalTxID,
+		&i.AttemptCount,
+		&i.MaxAttempts,
+		&i.NextAttemptAt,
+		&i.LeaseOwner,
+		&i.LeaseExpiresAt,
+		&i.FencingToken,
+		&i.FailureCode,
+		&i.FailureReason,
+		&i.SafeMetadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+		&i.ApprovalRequestID,
+	)
+	return i, err
 }
 
 const requestPayoutRetry = `-- name: RequestPayoutRetry :one
@@ -3132,7 +3191,7 @@ SET status = CASE
     updated_at = now()
 WHERE id = $2
   AND status IN ('FAILED', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
-RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
 `
 
 type RequestPayoutRetryParams struct {
@@ -3175,6 +3234,61 @@ func (q *Queries) RequestPayoutRetry(ctx context.Context, arg RequestPayoutRetry
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
+	)
+	return i, err
+}
+
+const setPayoutApprovalGate = `-- name: SetPayoutApprovalGate :one
+UPDATE payout_instructions
+SET approval_request_id = $2,
+    status = 'NOT_STARTED',
+    updated_at = now()
+WHERE id = $1
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
+`
+
+type SetPayoutApprovalGateParams struct {
+	ID                uuid.UUID  `json:"id"`
+	ApprovalRequestID *uuid.UUID `json:"approval_request_id"`
+}
+
+func (q *Queries) SetPayoutApprovalGate(ctx context.Context, arg SetPayoutApprovalGateParams) (PayoutInstruction, error) {
+	row := q.db.QueryRow(ctx, setPayoutApprovalGate, arg.ID, arg.ApprovalRequestID)
+	var i PayoutInstruction
+	err := row.Scan(
+		&i.ID,
+		&i.EscrowID,
+		&i.EscrowReleaseID,
+		&i.SplitAllocationID,
+		&i.MerchantID,
+		&i.BeneficiaryID,
+		&i.SettlementMode,
+		&i.WalletID,
+		&i.ProviderCode,
+		&i.ProviderBeneficiaryRef,
+		&i.PayoutMethod,
+		&i.Amount,
+		&i.Currency,
+		&i.Status,
+		&i.ProviderPayoutRef,
+		&i.IdempotencyKey,
+		&i.ReserveTxID,
+		&i.SettlementTxID,
+		&i.ReversalTxID,
+		&i.AttemptCount,
+		&i.MaxAttempts,
+		&i.NextAttemptAt,
+		&i.LeaseOwner,
+		&i.LeaseExpiresAt,
+		&i.FencingToken,
+		&i.FailureCode,
+		&i.FailureReason,
+		&i.SafeMetadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }
@@ -3486,7 +3600,7 @@ SET status = $1,
     completed_at = COALESCE($10, completed_at),
     updated_at = now()
 WHERE id = $11 AND fencing_token = $12
-RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at
+RETURNING id, escrow_id, escrow_release_id, split_allocation_id, merchant_id, beneficiary_id, settlement_mode, wallet_id, provider_code, provider_beneficiary_ref, payout_method, amount, currency, status, provider_payout_ref, idempotency_key, reserve_tx_id, settlement_tx_id, reversal_tx_id, attempt_count, max_attempts, next_attempt_at, lease_owner, lease_expires_at, fencing_token, failure_code, failure_reason, safe_metadata, created_at, updated_at, completed_at, approval_request_id
 `
 
 type UpdatePayoutInstructionWithFenceParams struct {
@@ -3552,6 +3666,7 @@ func (q *Queries) UpdatePayoutInstructionWithFence(ctx context.Context, arg Upda
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.ApprovalRequestID,
 	)
 	return i, err
 }

@@ -427,6 +427,7 @@ WITH picked AS (
     FROM payout_instructions
     WHERE settlement_mode = 'provider_payout'
       AND status IN ('QUEUED', 'FAILED', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+      AND approval_request_id IS NULL
       AND attempt_count < max_attempts
       AND (next_attempt_at IS NULL OR next_attempt_at <= @now::timestamptz)
     ORDER BY next_attempt_at ASC NULLS FIRST, created_at ASC, id ASC
@@ -453,7 +454,24 @@ SET status = CASE WHEN status IN ('NOT_STARTED', 'QUEUED', 'FAILED') THEN 'PROCE
 WHERE id = @id
   AND settlement_mode = 'provider_payout'
   AND status IN ('NOT_STARTED', 'QUEUED', 'FAILED', 'UNKNOWN', 'REQUIRES_RECONCILIATION', 'PENDING')
+  AND NOT (status = 'NOT_STARTED' AND approval_request_id IS NOT NULL)
   AND (lease_expires_at IS NULL OR lease_expires_at <= @now::timestamptz)
+RETURNING *;
+
+-- name: SetPayoutApprovalGate :one
+UPDATE payout_instructions
+SET approval_request_id = $2,
+    status = 'NOT_STARTED',
+    updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: ReleasePayoutApprovalGate :one
+UPDATE payout_instructions
+SET status = 'QUEUED',
+    next_attempt_at = now(),
+    updated_at = now()
+WHERE id = $1 AND status = 'NOT_STARTED'
 RETURNING *;
 
 -- name: RecoverExpiredPayoutLeases :many

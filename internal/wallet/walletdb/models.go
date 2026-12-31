@@ -188,6 +188,224 @@ type AccountBalance struct {
 	Balance   int64     `json:"balance"`
 }
 
+type ApprovalAuditEvent struct {
+	ID                int64       `json:"id"`
+	ApprovalRequestID *uuid.UUID  `json:"approval_request_id"`
+	MerchantID        uuid.UUID   `json:"merchant_id"`
+	ActorID           string      `json:"actor_id"`
+	ActorRole         string      `json:"actor_role"`
+	ActorPermissions  []string    `json:"actor_permissions"`
+	EventType         string      `json:"event_type"`
+	FromState         string      `json:"from_state"`
+	ToState           string      `json:"to_state"`
+	Decision          string      `json:"decision"`
+	PolicyID          *uuid.UUID  `json:"policy_id"`
+	PolicyVersion     pgtype.Int4 `json:"policy_version"`
+	RequestDigest     string      `json:"request_digest"`
+	ExecutionRef      string      `json:"execution_ref"`
+	Reason            string      `json:"reason"`
+	CorrelationID     string      `json:"correlation_id"`
+	Metadata          []byte      `json:"metadata"`
+	CreatedAt         time.Time   `json:"created_at"`
+}
+
+type ApprovalDecision struct {
+	ID                uuid.UUID  `json:"id"`
+	ApprovalRequestID uuid.UUID  `json:"approval_request_id"`
+	StageID           uuid.UUID  `json:"stage_id"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	ApproverID        uuid.UUID  `json:"approver_id"`
+	DelegatedFrom     *uuid.UUID `json:"delegated_from"`
+	ActorRole         string     `json:"actor_role"`
+	ActorPermissions  []string   `json:"actor_permissions"`
+	Decision          string     `json:"decision"`
+	Reason            string     `json:"reason"`
+	RequestDigest     string     `json:"request_digest"`
+	IdempotencyKey    string     `json:"idempotency_key"`
+	CorrelationID     string     `json:"correlation_id"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+type ApprovalDelegation struct {
+	ID             uuid.UUID          `json:"id"`
+	MerchantID     uuid.UUID          `json:"merchant_id"`
+	DelegatorID    uuid.UUID          `json:"delegator_id"`
+	DelegateID     uuid.UUID          `json:"delegate_id"`
+	OperationTypes []string           `json:"operation_types"`
+	Status         string             `json:"status"`
+	StartsAt       time.Time          `json:"starts_at"`
+	ExpiresAt      time.Time          `json:"expires_at"`
+	RevokedBy      *uuid.UUID         `json:"revoked_by"`
+	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
+	Reason         string             `json:"reason"`
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+}
+
+type ApprovalExecutionRecord struct {
+	ID                  uuid.UUID          `json:"id"`
+	ApprovalRequestID   uuid.UUID          `json:"approval_request_id"`
+	MerchantID          uuid.UUID          `json:"merchant_id"`
+	OperationType       string             `json:"operation_type"`
+	TargetType          string             `json:"target_type"`
+	TargetID            uuid.UUID          `json:"target_id"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	RequestDigest       string             `json:"request_digest"`
+	Status              string             `json:"status"`
+	AttemptCount        int32              `json:"attempt_count"`
+	MaxAttempts         int32              `json:"max_attempts"`
+	NextAttemptAt       time.Time          `json:"next_attempt_at"`
+	LeaseOwner          string             `json:"lease_owner"`
+	LeaseExpiresAt      pgtype.Timestamptz `json:"lease_expires_at"`
+	FencingToken        int64              `json:"fencing_token"`
+	ResultRef           string             `json:"result_ref"`
+	ExecutionLedgerTxID *uuid.UUID         `json:"execution_ledger_tx_id"`
+	ResultMetadata      []byte             `json:"result_metadata"`
+	FailureCode         string             `json:"failure_code"`
+	FailureReason       string             `json:"failure_reason"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+	CompletedAt         pgtype.Timestamptz `json:"completed_at"`
+}
+
+type ApprovalPolicy struct {
+	ID             uuid.UUID   `json:"id"`
+	MerchantID     uuid.UUID   `json:"merchant_id"`
+	Name           string      `json:"name"`
+	Description    string      `json:"description"`
+	OperationType  string      `json:"operation_type"`
+	Currency       string      `json:"currency"`
+	Active         bool        `json:"active"`
+	CurrentVersion int32       `json:"current_version"`
+	ActiveVersion  pgtype.Int4 `json:"active_version"`
+	CreatedBy      uuid.UUID   `json:"created_by"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type ApprovalPolicyStage struct {
+	ID                  uuid.UUID `json:"id"`
+	PolicyVersionID     uuid.UUID `json:"policy_version_id"`
+	StageOrder          int32     `json:"stage_order"`
+	Name                string    `json:"name"`
+	AllowedRoles        []string  `json:"allowed_roles"`
+	RequiredPermissions []string  `json:"required_permissions"`
+	ExcludedRoles       []string  `json:"excluded_roles"`
+	MinApprovals        int32     `json:"min_approvals"`
+	QuorumTotal         int32     `json:"quorum_total"`
+	AllowSelfApproval   bool      `json:"allow_self_approval"`
+	CreatedAt           time.Time `json:"created_at"`
+}
+
+type ApprovalPolicyVersion struct {
+	ID                          uuid.UUID          `json:"id"`
+	PolicyID                    uuid.UUID          `json:"policy_id"`
+	MerchantID                  uuid.UUID          `json:"merchant_id"`
+	Version                     int32              `json:"version"`
+	OperationType               string             `json:"operation_type"`
+	Currency                    string             `json:"currency"`
+	MinAmountMinor              int64              `json:"min_amount_minor"`
+	MaxAmountMinor              pgtype.Int8        `json:"max_amount_minor"`
+	RiskLevels                  []string           `json:"risk_levels"`
+	Priority                    int32              `json:"priority"`
+	StageMode                   string             `json:"stage_mode"`
+	RequireMakerChecker         bool               `json:"require_maker_checker"`
+	AllowMultiSlotSameApprover  bool               `json:"allow_multi_slot_same_approver"`
+	BlockBeneficiaryApprover    bool               `json:"block_beneficiary_approver"`
+	BlockPolicyCreatorApproval  bool               `json:"block_policy_creator_approval"`
+	RequireActivationApproval   bool               `json:"require_activation_approval"`
+	AllowControlledReevaluation bool               `json:"allow_controlled_reevaluation"`
+	ApprovalTtlSeconds          int64              `json:"approval_ttl_seconds"`
+	ExpiringNoticeSeconds       int64              `json:"expiring_notice_seconds"`
+	EscalationAfterSeconds      int64              `json:"escalation_after_seconds"`
+	EscalationRole              string             `json:"escalation_role"`
+	EffectiveFrom               time.Time          `json:"effective_from"`
+	EffectiveUntil              pgtype.Timestamptz `json:"effective_until"`
+	CreatedBy                   uuid.UUID          `json:"created_by"`
+	ChangeReason                string             `json:"change_reason"`
+	CreatedAt                   time.Time          `json:"created_at"`
+}
+
+type ApprovalRequest struct {
+	ID                 uuid.UUID          `json:"id"`
+	MerchantID         uuid.UUID          `json:"merchant_id"`
+	OperationType      string             `json:"operation_type"`
+	TargetType         string             `json:"target_type"`
+	TargetID           uuid.UUID          `json:"target_id"`
+	AmountMinor        int64              `json:"amount_minor"`
+	Currency           string             `json:"currency"`
+	RiskLevel          string             `json:"risk_level"`
+	InitiatedBy        uuid.UUID          `json:"initiated_by"`
+	PolicyID           uuid.UUID          `json:"policy_id"`
+	PolicyVersion      int32              `json:"policy_version"`
+	PolicyVersionID    uuid.UUID          `json:"policy_version_id"`
+	StageMode          string             `json:"stage_mode"`
+	CurrentStageOrder  int32              `json:"current_stage_order"`
+	TotalStages        int32              `json:"total_stages"`
+	RequestDigest      string             `json:"request_digest"`
+	DigestHmac         string             `json:"digest_hmac"`
+	Status             string             `json:"status"`
+	IdempotencyKey     string             `json:"idempotency_key"`
+	Reason             string             `json:"reason"`
+	RejectionReason    string             `json:"rejection_reason"`
+	CancellationReason string             `json:"cancellation_reason"`
+	Version            int32              `json:"version"`
+	ExpiresAt          time.Time          `json:"expires_at"`
+	ExpiringNotifiedAt pgtype.Timestamptz `json:"expiring_notified_at"`
+	EscalateAt         pgtype.Timestamptz `json:"escalate_at"`
+	EscalatedAt        pgtype.Timestamptz `json:"escalated_at"`
+	EscalatedToRole    string             `json:"escalated_to_role"`
+	ApprovedAt         pgtype.Timestamptz `json:"approved_at"`
+	RejectedAt         pgtype.Timestamptz `json:"rejected_at"`
+	ExpiredAt          pgtype.Timestamptz `json:"expired_at"`
+	CancelledAt        pgtype.Timestamptz `json:"cancelled_at"`
+	ExecutedAt         pgtype.Timestamptz `json:"executed_at"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+}
+
+type ApprovalRequestSnapshot struct {
+	ApprovalRequestID uuid.UUID  `json:"approval_request_id"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	InitiatedBy       uuid.UUID  `json:"initiated_by"`
+	OperationType     string     `json:"operation_type"`
+	TargetType        string     `json:"target_type"`
+	TargetID          uuid.UUID  `json:"target_id"`
+	AmountMinor       int64      `json:"amount_minor"`
+	Currency          string     `json:"currency"`
+	RecipientRef      string     `json:"recipient_ref"`
+	RecipientUserID   *uuid.UUID `json:"recipient_user_id"`
+	PolicyID          uuid.UUID  `json:"policy_id"`
+	PolicyVersion     int32      `json:"policy_version"`
+	CanonicalParams   []byte     `json:"canonical_params"`
+	CanonicalPayload  string     `json:"canonical_payload"`
+	DigestSha256      string     `json:"digest_sha256"`
+	DigestHmac        string     `json:"digest_hmac"`
+	CreatedAt         time.Time  `json:"created_at"`
+	ExpiresAt         time.Time  `json:"expires_at"`
+}
+
+type ApprovalStage struct {
+	ID                  uuid.UUID          `json:"id"`
+	ApprovalRequestID   uuid.UUID          `json:"approval_request_id"`
+	MerchantID          uuid.UUID          `json:"merchant_id"`
+	StageOrder          int32              `json:"stage_order"`
+	Name                string             `json:"name"`
+	AllowedRoles        []string           `json:"allowed_roles"`
+	RequiredPermissions []string           `json:"required_permissions"`
+	ExcludedRoles       []string           `json:"excluded_roles"`
+	RequiredApprovals   int32              `json:"required_approvals"`
+	ApprovedCount       int32              `json:"approved_count"`
+	AllowSelfApproval   bool               `json:"allow_self_approval"`
+	Escalated           bool               `json:"escalated"`
+	Status              string             `json:"status"`
+	ActivatedAt         pgtype.Timestamptz `json:"activated_at"`
+	CompletedAt         pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
 type AuditLog struct {
 	ID        int64     `json:"id"`
 	At        time.Time `json:"at"`
@@ -547,6 +765,30 @@ type JobRun struct {
 	FinishedAt pgtype.Timestamptz `json:"finished_at"`
 }
 
+type MerchantControl struct {
+	MerchantID    uuid.UUID  `json:"merchant_id"`
+	Status        string     `json:"status"`
+	SuspendReason string     `json:"suspend_reason"`
+	UpdatedBy     *uuid.UUID `json:"updated_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type MerchantMembership struct {
+	ID          uuid.UUID          `json:"id"`
+	MerchantID  uuid.UUID          `json:"merchant_id"`
+	UserID      uuid.UUID          `json:"user_id"`
+	RoleName    string             `json:"role_name"`
+	Permissions []string           `json:"permissions"`
+	Status      string             `json:"status"`
+	GrantedBy   uuid.UUID          `json:"granted_by"`
+	RevokedBy   *uuid.UUID         `json:"revoked_by"`
+	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
+	Version     int64              `json:"version"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+}
+
 type Outbox struct {
 	Seq          int64                  `json:"seq"`
 	EventID      uuid.UUID              `json:"event_id"`
@@ -652,6 +894,30 @@ type PaymentLink struct {
 	SplitConfigVersion pgtype.Int4        `json:"split_config_version"`
 }
 
+type PaymentRefund struct {
+	ID                  uuid.UUID          `json:"id"`
+	PaymentID           uuid.UUID          `json:"payment_id"`
+	MerchantID          uuid.UUID          `json:"merchant_id"`
+	Amount              int64              `json:"amount"`
+	Currency            string             `json:"currency"`
+	DestinationType     string             `json:"destination_type"`
+	DestinationWalletID *uuid.UUID         `json:"destination_wallet_id"`
+	ProviderCode        string             `json:"provider_code"`
+	ProviderRefundRef   string             `json:"provider_refund_ref"`
+	Status              string             `json:"status"`
+	ReserveTxID         *uuid.UUID         `json:"reserve_tx_id"`
+	SettleTxID          *uuid.UUID         `json:"settle_tx_id"`
+	ApprovalRequestID   *uuid.UUID         `json:"approval_request_id"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	Reason              string             `json:"reason"`
+	ActorID             string             `json:"actor_id"`
+	FailureCode         string             `json:"failure_code"`
+	FailureReason       string             `json:"failure_reason"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+	CompletedAt         pgtype.Timestamptz `json:"completed_at"`
+}
+
 type PaymentStateEvent struct {
 	ID        int64     `json:"id"`
 	PaymentID uuid.UUID `json:"payment_id"`
@@ -713,6 +979,7 @@ type PayoutInstruction struct {
 	CreatedAt              time.Time          `json:"created_at"`
 	UpdatedAt              time.Time          `json:"updated_at"`
 	CompletedAt            pgtype.Timestamptz `json:"completed_at"`
+	ApprovalRequestID      *uuid.UUID         `json:"approval_request_id"`
 }
 
 type Provider struct {
