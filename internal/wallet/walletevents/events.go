@@ -75,6 +75,20 @@ const (
 	PayoutSucceeded = "wallet.payout.succeeded.v1"
 	PayoutFailed    = "wallet.payout.failed.v1"
 	PayoutReversed  = "wallet.payout.reversed.v1"
+
+	ApprovalRequested          = "wallet.approval.requested.v1"
+	ApprovalAssigned           = "wallet.approval.assigned.v1"
+	ApprovalStageCompleted     = "wallet.approval.stage_completed.v1"
+	ApprovalApproved           = "wallet.approval.approved.v1"
+	ApprovalRejected           = "wallet.approval.rejected.v1"
+	ApprovalExpiringSoon       = "wallet.approval.expiring_soon.v1"
+	ApprovalExpired            = "wallet.approval.expired.v1"
+	ApprovalEscalated          = "wallet.approval.escalated.v1"
+	ApprovalCancelled          = "wallet.approval.cancelled.v1"
+	ApprovalOverridden         = "wallet.approval.overridden.v1"
+	ApprovalExecutionStarted   = "wallet.approval.execution_started.v1"
+	ApprovalExecutionSucceeded = "wallet.approval.execution_succeeded.v1"
+	ApprovalExecutionFailed    = "wallet.approval.execution_failed.v1"
 )
 
 // Subject is the subject events of type t are published on, like
@@ -260,4 +274,23 @@ type PayoutEvent struct {
 	Status            string     `json:"status"`
 	FailureCode       string     `json:"failure_code,omitempty"`
 	FailureReason     string     `json:"failure_reason,omitempty"`
+}
+
+// ApprovalEvent is emitted on approval workflow, escalation, expiry, and execution transitions.
+type ApprovalEvent struct {
+	ApprovalRequestID uuid.UUID  `json:"approval_request_id"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	InitiatedBy       uuid.UUID  `json:"initiated_by"`
+	ActorID           *uuid.UUID `json:"actor_id,omitempty"`
+	AssigneeIDs       []uuid.UUID `json:"assignee_ids,omitempty"`
+	OperationType     string     `json:"operation_type"`
+	TargetID          uuid.UUID  `json:"target_id"`
+	AmountMinor       int64      `json:"amount_minor"`
+	Currency          string     `json:"currency"`
+	StageOrder        int32      `json:"stage_order,omitempty"`
+	StageName         string     `json:"stage_name,omitempty"`
+	Status            string     `json:"status"`
+	Reason            string     `json:"reason,omitempty"`
+	ExecutionRef      string     `json:"execution_ref,omitempty"`
+	CorrelationID     string     `json:"correlation_id,omitempty"`
 }
