@@ -65,4 +65,21 @@ func TestComposePaymentEvents(t *testing.T) {
 	if err != nil || !ok || imsg.Subject != "Invoice INV-1234-000001 paid" {
 		t.Fatalf("InvoicePaid compose failed: %+v ok=%v err=%v", imsg, ok, err)
 	}
+
+	escEvt, _ := events.New(walletevents.EscrowHeld, pid, walletevents.EscrowEvent{
+		EscrowID: pid, MerchantID: merchantID, Amount: 1000000, RemainingHeld: 1000000, Currency: "INR", Status: "HELD",
+	})
+	emsg, ok, err := compose(escEvt)
+	if err != nil || !ok || emsg.UserID != merchantID || emsg.Subject != "Escrow funds held: 10000.00 INR" {
+		t.Fatalf("EscrowHeld compose failed: %+v ok=%v err=%v", emsg, ok, err)
+	}
+
+	poEvt, _ := events.New(walletevents.PayoutSucceeded, pid, walletevents.PayoutEvent{
+		PayoutID: pid, MerchantID: merchantID, BeneficiaryID: customerID, ProviderCode: "sandbox_a",
+		ProviderPayoutRef: "po_123", Amount: 300000, Currency: "INR", Status: "SUCCEEDED",
+	})
+	pmsg, ok, err := compose(poEvt)
+	if err != nil || !ok || pmsg.UserID != merchantID || pmsg.Subject != "Beneficiary payout succeeded: 3000.00 INR" {
+		t.Fatalf("PayoutSucceeded compose failed: %+v ok=%v err=%v", pmsg, ok, err)
+	}
 }

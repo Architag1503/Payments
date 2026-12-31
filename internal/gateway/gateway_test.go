@@ -99,3 +99,82 @@ func TestMilestone5SubscriptionRoutesAuthAndProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestMilestone6EscrowAndSplitRoutesAuthAndProxy(t *testing.T) {
+	t.Parallel()
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	signer := auth.NewSigner(priv, 5*time.Minute)
+	token, _ := signer.Issue(uuid.New(), time.Now())
+
+	walletUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Proxied-Path", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(walletUpstream.Close)
+	wURL, _ := url.Parse(walletUpstream.URL)
+
+	gw := gateway.New(gateway.Config{
+		WalletAPI: wURL,
+		Verifier:  authn.NewVerifier(pub),
+		Redis:     testRedis(t),
+		IPLimit:   100,
+		UserLimit: 100,
+		Logger:    slog.New(slog.DiscardHandler),
+	})
+
+	id := uuid.NewString()
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{"POST", "/v1/escrows"},
+		{"GET", "/v1/escrows"},
+		{"GET", "/v1/escrows/" + id},
+		{"POST", "/v1/escrows/" + id + "/pay"},
+		{"POST", "/v1/escrows/" + id + "/capture"},
+		{"POST", "/v1/escrows/" + id + "/confirm-funding"},
+		{"POST", "/v1/escrows/" + id + "/hold"},
+		{"POST", "/v1/escrows/" + id + "/release"},
+		{"POST", "/v1/escrows/" + id + "/refund"},
+		{"POST", "/v1/escrows/" + id + "/cancel"},
+		{"POST", "/v1/escrows/" + id + "/dispute"},
+		{"POST", "/v1/escrows/" + id + "/resolve-dispute"},
+		{"POST", "/v1/split-configs"},
+		{"GET", "/v1/split-configs"},
+		{"PUT", "/v1/split-configs/" + id},
+		{"POST", "/v1/split-configs/" + id + "/preview"},
+		{"POST", "/v1/payment-links/" + id + "/split-config"},
+		{"GET", "/v1/payments/" + id + "/allocations"},
+		{"POST", "/v1/beneficiaries"},
+		{"GET", "/v1/beneficiaries"},
+		{"PATCH", "/v1/beneficiaries/" + id + "/status"},
+		{"GET", "/v1/payouts"},
+		{"GET", "/v1/payouts/" + id},
+		{"POST", "/v1/payouts/" + id + "/retry"},
+		{"GET", "/v1/escrow/summary"},
+		{"GET", "/v1/admin/escrow/summary"},
+		{"POST", "/v1/admin/escrow/reconcile"},
+		{"POST", "/v1/admin/escrow/worker-tick"},
+		{"GET", "/v1/wallets/" + id + "/escrow-balance"},
+	}
+
+	for _, tc := range routes {
+		unauthReq := httptest.NewRequest(tc.method, tc.path, nil)
+		unauthReq.RemoteAddr = "198.51.100.11:1234"
+		unauthRR := httptest.NewRecorder()
+		gw.ServeHTTP(unauthRR, unauthReq)
+		if unauthRR.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s without token = %d, want 401", tc.method, tc.path, unauthRR.Code)
+		}
+
+		authReq := httptest.NewRequest(tc.method, tc.path, nil)
+		authReq.RemoteAddr = "198.51.100.11:1234"
+		authReq.Header.Set("Authorization", "Bearer "+token)
+		authRR := httptest.NewRecorder()
+		gw.ServeHTTP(authRR, authReq)
+		if authRR.Code != http.StatusOK || authRR.Header().Get("Proxied-Path") != tc.path {
+			t.Fatalf("%s %s authenticated proxy = %d path=%q, want 200 %q",
+				tc.method, tc.path, authRR.Code, authRR.Header().Get("Proxied-Path"), tc.path)
+		}
+	}
+}
