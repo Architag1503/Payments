@@ -65,23 +65,47 @@ type Config struct {
 	Environment       string        // defaults to provider.EnvironmentSandbox
 	Priority          int           // defaults to 1
 	CapacityPerMinute int           // defaults to 1000
-	SupportsRefunds       bool
-	SupportsCapture       bool
-	SupportsAuthorization bool
-	SupportsRecurring     bool
-	Disabled              bool
+	SupportsRefunds              bool
+	SupportsPartialRefunds       bool
+	SupportsCapture              bool
+	SupportsDelayedCapture       bool
+	SupportsPartialCapture       bool
+	SupportsAuthorization        bool
+	SupportsRecurring            bool
+	SupportsSplitSettlement      bool
+	SupportsManagedBeneficiaries bool
+	SupportsPayouts              bool
+	SupportsPayoutStatusLookup   bool
+	SupportsPayoutReversal       bool
+	Disabled                     bool
 }
 
 type paymentState struct {
-	ref      string
-	amount   int64
-	currency string
-	status   string
-	code     string
-	reason   string
+	ref        string
+	amount     int64
+	captured   int64
+	refunded   int64
+	currency   string
+	status     string // PENDING | AUTHORIZED | SUCCEEDED | FAILED
+	authorized bool
+	expiresAt  time.Time
+	code       string
+	reason     string
 }
 
-// Provider is a deterministic simulated payment gateway implementing PaymentProvider.
+type payoutState struct {
+	ref       string
+	idem      string
+	amount    int64
+	currency  string
+	status    string
+	code      string
+	reason    string
+	reversed  bool
+}
+
+// Provider is a deterministic simulated payment gateway implementing PaymentProvider,
+// DelayedCaptureProvider, PayoutProvider, and SplitSettlementProvider.
 type Provider struct {
 	name         string
 	displayName  string
@@ -89,10 +113,15 @@ type Provider struct {
 	timeoutDelay time.Duration
 	caps         provider.ProviderCapabilities
 
-	mu       sync.RWMutex
-	payments map[string]paymentState
-	scripted []ScriptedOutcome
-	calls    atomic.Int64
+	mu            sync.RWMutex
+	payments      map[string]paymentState
+	payouts       map[string]payoutState
+	payoutByIdem  map[string]string
+	scripted      []ScriptedOutcome
+	payoutQueue   []ScriptedOutcome
+	refundQueue   []ScriptedOutcome
+	calls         atomic.Int64
+	payoutCalls   atomic.Int64
 }
 
 // New returns a deterministic Sandbox PaymentProvider.
@@ -144,21 +173,29 @@ func New(cfg Config) *Provider {
 	}
 	authz := cfg.SupportsAuthorization || cfg.SupportsCapture || name != ""
 	caps := provider.ProviderCapabilities{
-		ProviderCode:          name,
-		DisplayName:           display,
-		SupportedCurrencies:   slices.Clone(currencies),
-		SupportedMethods:      slices.Clone(methods),
-		SupportedRegions:      slices.Clone(regions),
-		MinAmount:             minAmt,
-		MaxAmount:             maxAmt,
-		Environment:           env,
-		SupportsRefunds:       cfg.SupportsRefunds,
-		SupportsCapture:       cfg.SupportsCapture,
-		SupportsAuthorization: authz,
-		SupportsRecurring:     cfg.SupportsRecurring,
-		Enabled:               !cfg.Disabled,
-		Priority:              priority,
-		CapacityPerMinute:     capPM,
+		ProviderCode:                 name,
+		DisplayName:                  display,
+		SupportedCurrencies:          slices.Clone(currencies),
+		SupportedMethods:             slices.Clone(methods),
+		SupportedRegions:             slices.Clone(regions),
+		MinAmount:                    minAmt,
+		MaxAmount:                    maxAmt,
+		Environment:                  env,
+		SupportsRefunds:              cfg.SupportsRefunds,
+		SupportsPartialRefunds:       cfg.SupportsPartialRefunds,
+		SupportsCapture:              cfg.SupportsCapture,
+		SupportsDelayedCapture:       cfg.SupportsDelayedCapture,
+		SupportsPartialCapture:       cfg.SupportsPartialCapture,
+		SupportsAuthorization:        authz,
+		SupportsRecurring:            cfg.SupportsRecurring,
+		SupportsSplitSettlement:      cfg.SupportsSplitSettlement,
+		SupportsManagedBeneficiaries: cfg.SupportsManagedBeneficiaries,
+		SupportsPayouts:              cfg.SupportsPayouts,
+		SupportsPayoutStatusLookup:   cfg.SupportsPayoutStatusLookup,
+		SupportsPayoutReversal:       cfg.SupportsPayoutReversal,
+		Enabled:                      !cfg.Disabled,
+		Priority:                     priority,
+		CapacityPerMinute:            capPM,
 	}
 	return &Provider{
 		name:         name,
@@ -167,6 +204,8 @@ func New(cfg Config) *Provider {
 		timeoutDelay: cfg.TimeoutDelay,
 		caps:         caps,
 		payments:     make(map[string]paymentState),
+		payouts:      make(map[string]payoutState),
+		payoutByIdem: make(map[string]string),
 	}
 }
 
@@ -194,12 +233,51 @@ func (p *Provider) WebhookSecret() string { return p.secret }
 // Calls returns the total number of CreateCheckoutSession invocations received.
 func (p *Provider) Calls() int { return int(p.calls.Load()) }
 
+// PayoutCalls returns the total number of CreatePayout invocations received.
+func (p *Provider) PayoutCalls() int { return int(p.payoutCalls.Load()) }
+
 // EnqueueOutcomes pushes deterministic scripted outcomes for subsequent CreateCheckoutSession
 // calls on this provider instance (useful for automated failover, circuit-breaker, and recovery tests).
 func (p *Provider) EnqueueOutcomes(outcomes ...ScriptedOutcome) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.scripted = append(p.scripted, outcomes...)
+}
+
+// EnqueuePayoutOutcomes pushes deterministic scripted outcomes for subsequent CreatePayout calls.
+func (p *Provider) EnqueuePayoutOutcomes(outcomes ...ScriptedOutcome) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.payoutQueue = append(p.payoutQueue, outcomes...)
+}
+
+// EnqueueRefundOutcomes pushes deterministic scripted outcomes for subsequent RefundPayment calls.
+func (p *Provider) EnqueueRefundOutcomes(outcomes ...ScriptedOutcome) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.refundQueue = append(p.refundQueue, outcomes...)
+}
+
+func (p *Provider) popPayoutScripted() (ScriptedOutcome, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.payoutQueue) == 0 {
+		return ScriptedOutcome{}, false
+	}
+	next := p.payoutQueue[0]
+	p.payoutQueue = p.payoutQueue[1:]
+	return next, true
+}
+
+func (p *Provider) popRefundScripted() (ScriptedOutcome, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.refundQueue) == 0 {
+		return ScriptedOutcome{}, false
+	}
+	next := p.refundQueue[0]
+	p.refundQueue = p.refundQueue[1:]
+	return next, true
 }
 
 func (p *Provider) popScripted() (ScriptedOutcome, bool) {
@@ -533,18 +611,40 @@ func (p *Provider) VerifyWebhookSignature(headers http.Header, body []byte, now 
 		return provider.WebhookEvent{}, fmt.Errorf("%w: missing event_id or provider_reference", provider.ErrMalformedWebhookEvent)
 	}
 	var normStatus string
+	objType := "payment"
 	switch strings.ToLower(strings.TrimSpace(payload.EventType)) {
-	case "payment.succeeded", "succeeded":
+	case "payment.succeeded", "succeeded", "payment.captured":
 		normStatus = provider.StatusSucceeded
 	case "payment.failed", "failed":
 		normStatus = provider.StatusFailed
 	case "payment.pending", "pending":
 		normStatus = provider.StatusPending
+	case "payment.authorized":
+		normStatus = "AUTHORIZED"
+	case "payout.succeeded":
+		objType = "payout"
+		normStatus = provider.StatusSucceeded
+	case "payout.failed":
+		objType = "payout"
+		normStatus = provider.StatusFailed
+	case "payout.pending", "payout.processing":
+		objType = "payout"
+		normStatus = provider.StatusPending
+	case "payout.reversed":
+		objType = "payout"
+		normStatus = "REVERSED"
+	case "refund.succeeded":
+		objType = "refund"
+		normStatus = provider.StatusSucceeded
+	case "refund.failed":
+		objType = "refund"
+		normStatus = provider.StatusFailed
 	default:
 		return provider.WebhookEvent{}, fmt.Errorf("%w: unknown event_type %q", provider.ErrMalformedWebhookEvent, payload.EventType)
 	}
 	return provider.WebhookEvent{
 		Provider:          p.name,
+		ObjectType:        objType,
 		EventID:           eventID,
 		EventType:         payload.EventType,
 		ProviderReference: payload.ProviderReference,
@@ -553,18 +653,61 @@ func (p *Provider) VerifyWebhookSignature(headers http.Header, body []byte, now 
 		Currency:          payload.Currency,
 		FailureCode:       payload.FailureCode,
 		FailureReason:     payload.FailureReason,
+		Simulated:         true,
 		RawPayload:        append([]byte(nil), body...),
 	}, nil
 }
 
-// RefundPayment refunds a succeeded payment when SupportsRefunds is enabled on this provider.
-func (p *Provider) RefundPayment(_ context.Context, req provider.RefundRequest) (provider.RefundResult, error) {
+// RefundPayment refunds a succeeded payment (full or partial) when supported.
+func (p *Provider) RefundPayment(ctx context.Context, req provider.RefundRequest) (provider.RefundResult, error) {
 	if !p.caps.SupportsRefunds {
 		return provider.RefundResult{}, provider.ErrRefundNotSupported
 	}
-	p.mu.RLock()
+	scripted, hasScripted := p.popRefundScripted()
+	scenario := normalizeScenario(req.Scenario)
+	if hasScripted && scripted.Scenario != "" {
+		scenario = normalizeScenario(scripted.Scenario)
+	}
+	if hasScripted && scripted.Delay > 0 {
+		timer := time.NewTimer(scripted.Delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return provider.RefundResult{}, provider.ErrProviderTimeout
+		case <-timer.C:
+		}
+	}
+	switch scenario {
+	case ScenarioAmbiguousTimeout:
+		return provider.RefundResult{}, &provider.ProviderError{
+			Code:    "refund_ambiguous_timeout",
+			Message: "sandbox refund timed out with ambiguous outcome",
+			Class:   provider.FailureTimeout,
+			Outcome: provider.OutcomeUnknownTimeout,
+			Cause:   provider.ErrAmbiguousOutcome,
+		}
+	case ScenarioTimeout:
+		return provider.RefundResult{}, &provider.ProviderError{
+			Code:      "sandbox_timeout",
+			Message:   "sandbox refund timed out",
+			Retryable: true,
+			Class:     provider.FailureTimeout,
+			Outcome:   provider.OutcomePreSendFailure,
+			Cause:     provider.ErrProviderTimeout,
+		}
+	case ScenarioFail:
+		return provider.RefundResult{
+			Status:        provider.StatusFailed,
+			FailureCode:   cmpOr(scripted.FailureCode, "refund_declined"),
+			FailureReason: cmpOr(scripted.FailureReason, "refund declined in sandbox simulation"),
+			Simulated:     true,
+			Metadata:      map[string]any{"simulated": true},
+		}, nil
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	st, ok := p.payments[req.ProviderReference]
-	p.mu.RUnlock()
 	if !ok || st.status != provider.StatusSucceeded {
 		return provider.RefundResult{}, &provider.ProviderError{
 			Code:    "refund_rejected",
@@ -574,10 +717,413 @@ func (p *Provider) RefundPayment(_ context.Context, req provider.RefundRequest) 
 			Cause:   provider.ErrProviderDeclined,
 		}
 	}
+	if req.Amount > 0 && st.amount > 0 && req.Amount < st.amount && !p.caps.SupportsPartialRefunds {
+		return provider.RefundResult{}, provider.ErrPartialRefundNotSupported
+	}
+	if req.Amount > 0 && st.amount > 0 && st.refunded+req.Amount > st.amount {
+		return provider.RefundResult{}, &provider.ProviderError{
+			Code:    "refund_exceeds_settled",
+			Message: "refund exceeds remaining settled payment amount",
+			Class:   provider.FailureInvalidRequest,
+			Outcome: provider.OutcomeDefiniteRejection,
+			Cause:   provider.ErrProviderDeclined,
+		}
+	}
+	if req.Amount > 0 {
+		st.refunded += req.Amount
+		p.payments[req.ProviderReference] = st
+	}
+	rfRef := "rf_" + p.name + "_" + uuid.NewString()[:12]
+	if scenario == ScenarioPending {
+		return provider.RefundResult{
+			RefundReference: rfRef,
+			Status:          provider.StatusPending,
+			Simulated:       true,
+			Metadata:        map[string]any{"simulated": true},
+		}, nil
+	}
 	return provider.RefundResult{
-		RefundReference: "rf_" + p.name + "_" + req.PaymentID.String()[:8],
+		RefundReference: rfRef,
 		Status:          provider.StatusSucceeded,
+		Simulated:       true,
+		Metadata:        map[string]any{"simulated": true},
 	}, nil
+}
+
+// AuthorizePayment authorizes funds at the sandbox provider without immediate capture.
+func (p *Provider) AuthorizePayment(_ context.Context, req provider.AuthorizeRequest) (provider.AuthorizeResult, error) {
+	if !p.caps.SupportsAuthorization || !p.caps.SupportsDelayedCapture {
+		return provider.AuthorizeResult{}, provider.ErrDelayedCaptureNotSupported
+	}
+	ref := p.name + "_auth_" + req.PaymentID.String()
+	scenario := normalizeScenario(req.Scenario)
+	if scenario == ScenarioFail {
+		return provider.AuthorizeResult{
+			Provider:          p.name,
+			ProviderReference: ref,
+			Status:            provider.StatusFailed,
+			FailureCode:       "auth_declined",
+			FailureReason:     "sandbox authorization declined",
+			Simulated:         true,
+		}, nil
+	}
+	exp := time.Now().UTC().Add(7 * 24 * time.Hour)
+	p.mu.Lock()
+	p.payments[ref] = paymentState{
+		ref:        ref,
+		amount:     req.Amount,
+		currency:   req.Currency,
+		status:     "AUTHORIZED",
+		authorized: true,
+		expiresAt:  exp,
+	}
+	p.mu.Unlock()
+	return provider.AuthorizeResult{
+		Provider:          p.name,
+		ProviderReference: ref,
+		Status:            "AUTHORIZED",
+		ExpiresAt:         exp,
+		Simulated:         true,
+		Metadata:          map[string]any{"simulated": true, "delayed_capture": true},
+	}, nil
+}
+
+// CapturePayment captures an existing provider authorization (full or partial when supported).
+func (p *Provider) CapturePayment(_ context.Context, req provider.CaptureRequest) (provider.CaptureResult, error) {
+	if !p.caps.SupportsCapture || !p.caps.SupportsDelayedCapture {
+		return provider.CaptureResult{}, provider.ErrDelayedCaptureNotSupported
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st, ok := p.payments[req.ProviderReference]
+	if !ok || !st.authorized {
+		return provider.CaptureResult{}, &provider.ProviderError{
+			Code:    "authorization_not_found",
+			Message: "authorization not found or already closed",
+			Class:   provider.FailureInvalidRequest,
+			Outcome: provider.OutcomeDefiniteRejection,
+			Cause:   provider.ErrProviderDeclined,
+		}
+	}
+	if !st.expiresAt.IsZero() && time.Now().UTC().After(st.expiresAt) {
+		return provider.CaptureResult{}, provider.ErrAuthExpired
+	}
+	if req.Amount < st.amount && !p.caps.SupportsPartialCapture {
+		return provider.CaptureResult{}, provider.ErrPartialCaptureNotSupported
+	}
+	if st.captured+req.Amount > st.amount {
+		return provider.CaptureResult{}, &provider.ProviderError{
+			Code:    "capture_exceeds_authorized",
+			Message: "capture amount exceeds authorized balance",
+			Class:   provider.FailureInvalidRequest,
+			Outcome: provider.OutcomeDefiniteRejection,
+			Cause:   provider.ErrProviderDeclined,
+		}
+	}
+	st.captured += req.Amount
+	st.status = provider.StatusSucceeded
+	p.payments[req.ProviderReference] = st
+	capRef := "cap_" + p.name + "_" + uuid.NewString()[:12]
+	return provider.CaptureResult{
+		Provider:          p.name,
+		ProviderReference: req.ProviderReference,
+		CaptureReference:  capRef,
+		Amount:            req.Amount,
+		Currency:          st.currency,
+		Status:            provider.StatusSucceeded,
+		Simulated:         true,
+		Metadata:          map[string]any{"simulated": true, "captured": req.Amount},
+	}, nil
+}
+
+// VoidAuthorization voids an uncaptured provider authorization.
+func (p *Provider) VoidAuthorization(_ context.Context, providerRef string) error {
+	if !p.caps.SupportsDelayedCapture {
+		return provider.ErrDelayedCaptureNotSupported
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st, ok := p.payments[providerRef]
+	if ok {
+		st.authorized = false
+		st.status = "VOIDED"
+		p.payments[providerRef] = st
+	}
+	return nil
+}
+
+// CreateBeneficiaryReference registers/verifies a simulated beneficiary reference.
+func (p *Provider) CreateBeneficiaryReference(_ context.Context, req provider.BeneficiaryRegistrationRequest) (provider.BeneficiaryRegistrationResult, error) {
+	if !p.caps.SupportsManagedBeneficiaries {
+		return provider.BeneficiaryRegistrationResult{}, provider.ErrBeneficiariesNotSupported
+	}
+	ref := req.ExternalRef
+	if strings.TrimSpace(ref) == "" {
+		ref = "ben_" + p.name + "_" + req.BeneficiaryID.String()[:8]
+	}
+	return provider.BeneficiaryRegistrationResult{
+		Provider:               p.name,
+		ProviderBeneficiaryRef: ref,
+		KYCStatus:              "verified",
+		EligibleForPayouts:     true,
+		Simulated:              true,
+		Metadata:               map[string]any{"simulated": true, "note": "sandbox simulated beneficiary"},
+	}, nil
+}
+
+// CreatePayout initiates a deterministic simulated payout to a beneficiary reference.
+func (p *Provider) CreatePayout(ctx context.Context, req provider.PayoutRequest) (provider.PayoutResult, error) {
+	if !p.caps.SupportsPayouts {
+		return provider.PayoutResult{}, provider.ErrPayoutNotSupported
+	}
+	p.payoutCalls.Add(1)
+	if strings.TrimSpace(req.ProviderBeneficiaryRef) == "" {
+		return provider.PayoutResult{}, &provider.ProviderError{
+			Code:    "missing_beneficiary_ref",
+			Message: "provider beneficiary reference is required",
+			Class:   provider.FailureInvalidRequest,
+			Outcome: provider.OutcomeDefiniteRejection,
+			Cause:   provider.ErrProviderDeclined,
+		}
+	}
+
+	// Idempotent payout creation on repeat idempotency key unless explicitly failed previously.
+	p.mu.RLock()
+	if existingRef, ok := p.payoutByIdem[req.Idempotency]; ok && req.Idempotency != "" {
+		if st, exists := p.payouts[existingRef]; exists && st.status != provider.StatusFailed {
+			p.mu.RUnlock()
+			return provider.PayoutResult{
+				Provider:          p.name,
+				ProviderPayoutRef: st.ref,
+				Status:            st.status,
+				FailureCode:       st.code,
+				FailureReason:     st.reason,
+				Simulated:         true,
+				Metadata:          map[string]any{"simulated": true, "idempotent_replay": true},
+			}, nil
+		}
+	}
+	p.mu.RUnlock()
+
+	scripted, hasScripted := p.popPayoutScripted()
+	scenario := normalizeScenario(req.Scenario)
+	delay := p.timeoutDelay
+	if hasScripted {
+		if scripted.Scenario != "" {
+			scenario = normalizeScenario(scripted.Scenario)
+		}
+		if scripted.Delay > 0 {
+			delay = scripted.Delay
+		}
+	}
+	if delay > 0 && (scenario == ScenarioTimeout || scenario == ScenarioDelayed || scenario == ScenarioAmbiguousTimeout) {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return provider.PayoutResult{}, &provider.ProviderError{
+				Code:      "payout_timeout",
+				Message:   "sandbox payout timed out",
+				Retryable: scenario == ScenarioTimeout,
+				Class:     provider.FailureTimeout,
+				Outcome:   outcomeForScenario(scenario),
+				Cause:     causeForScenario(scenario),
+			}
+		case <-timer.C:
+		}
+	}
+
+	ref := "po_" + p.name + "_" + req.PayoutID.String()
+	switch scenario {
+	case ScenarioTimeout:
+		return provider.PayoutResult{}, &provider.ProviderError{
+			Code:      "payout_timeout",
+			Message:   "sandbox payout pre-send timeout",
+			Retryable: true,
+			Class:     provider.FailureTimeout,
+			Outcome:   provider.OutcomePreSendFailure,
+			Cause:     provider.ErrProviderTimeout,
+		}
+	case ScenarioUnavailable:
+		return provider.PayoutResult{}, &provider.ProviderError{
+			Code:      "payout_unavailable",
+			Message:   "sandbox payout 503 unavailable",
+			Retryable: true,
+			Class:     provider.FailureUnavailable,
+			Outcome:   provider.OutcomeDefiniteRejection,
+			Cause:     provider.ErrProviderUnavailable,
+		}
+	case ScenarioAmbiguousTimeout:
+		resolved := provider.StatusSucceeded
+		if hasScripted && scripted.VerifyResolution != "" {
+			switch normalizeScenario(scripted.VerifyResolution) {
+			case ScenarioFail:
+				resolved = provider.StatusFailed
+			case ScenarioPending:
+				resolved = provider.StatusPending
+			}
+		}
+		p.mu.Lock()
+		p.payouts[ref] = payoutState{
+			ref:      ref,
+			idem:     req.Idempotency,
+			amount:   req.Amount,
+			currency: req.Currency,
+			status:   resolved,
+		}
+		if req.Idempotency != "" {
+			p.payoutByIdem[req.Idempotency] = ref
+		}
+		p.mu.Unlock()
+		return provider.PayoutResult{}, &provider.ProviderError{
+			Code:      "ambiguous_payout_timeout",
+			Message:   "sandbox payout timed out after provider acceptance; status lookup required",
+			Retryable: false,
+			Class:     provider.FailureTimeout,
+			Outcome:   provider.OutcomeUnknownTimeout,
+			Cause:     provider.ErrAmbiguousOutcome,
+		}
+	}
+
+	st := payoutState{
+		ref:      ref,
+		idem:     req.Idempotency,
+		amount:   req.Amount,
+		currency: req.Currency,
+		status:   provider.StatusSucceeded,
+	}
+	if req.Scenario == "" && !hasScripted {
+		// Default payouts succeed synchronously in sandbox unless scenario requests pending/fail.
+		st.status = provider.StatusSucceeded
+	}
+	switch scenario {
+	case ScenarioPending:
+		st.status = provider.StatusPending
+	case ScenarioFail:
+		st.status = provider.StatusFailed
+		st.code = cmpOr(scripted.FailureCode, "payout_rejected")
+		st.reason = cmpOr(scripted.FailureReason, "sandbox payout rejected")
+	}
+	p.mu.Lock()
+	p.payouts[ref] = st
+	if req.Idempotency != "" {
+		p.payoutByIdem[req.Idempotency] = ref
+	}
+	p.mu.Unlock()
+
+	return provider.PayoutResult{
+		Provider:          p.name,
+		ProviderPayoutRef: ref,
+		Status:            st.status,
+		FailureCode:       st.code,
+		FailureReason:     st.reason,
+		Simulated:         true,
+		Metadata:          map[string]any{"simulated": true, "beneficiary_ref": req.ProviderBeneficiaryRef},
+	}, nil
+}
+
+// LookupPayoutStatus queries stored simulated payout state by reference or idempotency key.
+func (p *Provider) LookupPayoutStatus(_ context.Context, providerPayoutRef, idempotencyKey string) (provider.PayoutStatusResult, error) {
+	if !p.caps.SupportsPayoutStatusLookup {
+		return provider.PayoutStatusResult{}, provider.ErrPayoutLookupNotSupported
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	ref := strings.TrimSpace(providerPayoutRef)
+	if ref == "" && idempotencyKey != "" {
+		ref = p.payoutByIdem[idempotencyKey]
+	}
+	if ref == "" {
+		return provider.PayoutStatusResult{Provider: p.name, Found: false, Status: provider.StatusUnknown, Simulated: true}, nil
+	}
+	st, ok := p.payouts[ref]
+	if !ok {
+		return provider.PayoutStatusResult{Provider: p.name, ProviderPayoutRef: ref, Found: false, Status: provider.StatusUnknown, Simulated: true}, nil
+	}
+	return provider.PayoutStatusResult{
+		Provider:          p.name,
+		ProviderPayoutRef: st.ref,
+		Found:             true,
+		Status:            st.status,
+		Amount:            st.amount,
+		Currency:          st.currency,
+		FailureCode:       st.code,
+		FailureReason:     st.reason,
+		Simulated:         true,
+		Metadata:          map[string]any{"simulated": true},
+	}, nil
+}
+
+// ReversePayout reverses a settled payout only when SupportsPayoutReversal is enabled.
+func (p *Provider) ReversePayout(_ context.Context, req provider.ReversePayoutRequest) (provider.ReversePayoutResult, error) {
+	if !p.caps.SupportsPayoutReversal {
+		return provider.ReversePayoutResult{}, provider.ErrPayoutReversalNotSupported
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st, ok := p.payouts[req.ProviderPayoutRef]
+	if !ok || st.status != provider.StatusSucceeded {
+		return provider.ReversePayoutResult{}, &provider.ProviderError{
+			Code:    "payout_not_reversible",
+			Message: "payout not found or not in succeeded state",
+			Class:   provider.FailureInvalidRequest,
+			Outcome: provider.OutcomeDefiniteRejection,
+			Cause:   provider.ErrProviderDeclined,
+		}
+	}
+	st.status = "REVERSED"
+	st.reversed = true
+	p.payouts[req.ProviderPayoutRef] = st
+	return provider.ReversePayoutResult{
+		Provider:          p.name,
+		ReversalReference: "rev_" + p.name + "_" + uuid.NewString()[:12],
+		Status:            "REVERSED",
+		Simulated:         true,
+		Metadata:          map[string]any{"simulated": true},
+	}, nil
+}
+
+// ExecuteSplitSettlement simulates native provider split settlement when supported.
+func (p *Provider) ExecuteSplitSettlement(_ context.Context, req provider.SplitSettlementRequest) (provider.SplitSettlementResult, error) {
+	if !p.caps.SupportsSplitSettlement {
+		return provider.SplitSettlementResult{}, provider.ErrSplitSettlementNotSupported
+	}
+	var sum int64
+	for _, r := range req.Recipients {
+		if r.Amount < 0 || r.Currency != req.Currency {
+			return provider.SplitSettlementResult{}, &provider.ProviderError{
+				Code:    "invalid_split_recipient",
+				Message: "split recipient amount/currency invalid",
+				Class:   provider.FailureInvalidRequest,
+				Outcome: provider.OutcomeDefiniteRejection,
+				Cause:   provider.ErrProviderDeclined,
+			}
+		}
+		sum += r.Amount
+	}
+	if sum != req.TotalAmount {
+		return provider.SplitSettlementResult{}, &provider.ProviderError{
+			Code:    "split_sum_mismatch",
+			Message: "split recipient sum does not equal total amount",
+			Class:   provider.FailureInvalidRequest,
+			Outcome: provider.OutcomeDefiniteRejection,
+			Cause:   provider.ErrProviderDeclined,
+		}
+	}
+	return provider.SplitSettlementResult{
+		Provider:       p.name,
+		SplitReference: "spl_" + p.name + "_" + req.PaymentID.String()[:8],
+		Status:         provider.StatusSucceeded,
+		Simulated:      true,
+		Metadata:       map[string]any{"simulated": true, "recipient_count": len(req.Recipients)},
+	}, nil
+}
+
+func cmpOr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }
 
 func outcomeForScenario(s string) provider.AttemptOutcome {

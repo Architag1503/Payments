@@ -102,22 +102,31 @@ func (s *Service) SyncFromRegistryAndDB(ctx context.Context) error {
 		var restr map[string]any
 		_ = json.Unmarshal(row.Restrictions, &restr)
 		_ = s.registry.ApplyCapabilityOverride(row.ProviderCode, provider.ProviderCapabilities{
-			ProviderCode:            row.ProviderCode,
-			DisplayName:             row.DisplayName,
-			SupportedCurrencies:     row.SupportedCurrencies,
-			SupportedMethods:        row.SupportedMethods,
-			SupportedRegions:        row.SupportedRegions,
-			MinAmount:               row.MinAmount,
-			MaxAmount:               row.MaxAmount,
-			MerchantAccountRequired: row.MerchantAccountReq,
-			Environment:             row.Environment,
-			SupportsRefunds:         row.SupportsRefunds,
-			SupportsCapture:         row.SupportsCapture,
-			SupportsRecurring:       row.SupportsRecurring,
-			Restrictions:            restr,
-			Enabled:                 row.Enabled,
-			Priority:                int(row.Priority),
-			CapacityPerMinute:       int(row.CapacityPerMinute),
+			ProviderCode:                 row.ProviderCode,
+			DisplayName:                  row.DisplayName,
+			SupportedCurrencies:          row.SupportedCurrencies,
+			SupportedMethods:             row.SupportedMethods,
+			SupportedRegions:             row.SupportedRegions,
+			MinAmount:                    row.MinAmount,
+			MaxAmount:                    row.MaxAmount,
+			MerchantAccountRequired:      row.MerchantAccountReq,
+			Environment:                  row.Environment,
+			SupportsRefunds:              row.SupportsRefunds,
+			SupportsPartialRefunds:       row.SupportsPartialRefunds,
+			SupportsCapture:              row.SupportsCapture,
+			SupportsDelayedCapture:       row.SupportsDelayedCapture,
+			SupportsPartialCapture:       row.SupportsPartialCapture,
+			SupportsAuthorization:        row.SupportsAuthorization,
+			SupportsRecurring:            row.SupportsRecurring,
+			SupportsSplitSettlement:      row.SupportsSplitSettlement,
+			SupportsManagedBeneficiaries: row.SupportsManagedBeneficiaries,
+			SupportsPayouts:              row.SupportsPayouts,
+			SupportsPayoutStatusLookup:   row.SupportsPayoutStatusLookup,
+			SupportsPayoutReversal:       row.SupportsPayoutReversal,
+			Restrictions:                 restr,
+			Enabled:                      row.Enabled,
+			Priority:                     int(row.Priority),
+			CapacityPerMinute:            int(row.CapacityPerMinute),
 		})
 		if len(row.CircuitConfig) > 0 && string(row.CircuitConfig) != "{}" {
 			s.circuits.Configure(row.ProviderCode, circuitConfigFromWire(row.CircuitConfig))
@@ -500,19 +509,28 @@ func (s *Service) SetProviderEnabled(ctx context.Context, actor string, provider
 
 // UpdateProviderCapabilitiesInput updates operator-editable provider capabilities safely.
 type UpdateProviderCapabilitiesInput struct {
-	DisplayName         string         `json:"display_name,omitempty"`
-	Priority            int            `json:"priority"`
-	SupportedCurrencies []string       `json:"supported_currencies"`
-	SupportedMethods    []string       `json:"supported_methods"`
-	SupportedRegions    []string       `json:"supported_regions"`
-	MinAmount           int64          `json:"min_amount"`
-	MaxAmount           int64          `json:"max_amount"`
-	MerchantAccountReq  bool           `json:"merchant_account_required"`
-	SupportsRefunds     bool           `json:"supports_refunds"`
-	SupportsCapture     bool           `json:"supports_capture"`
-	SupportsRecurring   bool           `json:"supports_recurring"`
-	CapacityPerMinute   int            `json:"capacity_per_minute"`
-	Restrictions        map[string]any `json:"restrictions,omitempty"`
+	DisplayName                  string         `json:"display_name,omitempty"`
+	Priority                     int            `json:"priority"`
+	SupportedCurrencies          []string       `json:"supported_currencies"`
+	SupportedMethods             []string       `json:"supported_methods"`
+	SupportedRegions             []string       `json:"supported_regions"`
+	MinAmount                    int64          `json:"min_amount"`
+	MaxAmount                    int64          `json:"max_amount"`
+	MerchantAccountReq           bool           `json:"merchant_account_required"`
+	SupportsRefunds              bool           `json:"supports_refunds"`
+	SupportsPartialRefunds       *bool          `json:"supports_partial_refunds,omitempty"`
+	SupportsCapture              bool           `json:"supports_capture"`
+	SupportsDelayedCapture       *bool          `json:"supports_delayed_capture,omitempty"`
+	SupportsPartialCapture       *bool          `json:"supports_partial_capture,omitempty"`
+	SupportsAuthorization        *bool          `json:"supports_authorization,omitempty"`
+	SupportsRecurring            bool           `json:"supports_recurring"`
+	SupportsSplitSettlement      *bool          `json:"supports_split_settlement,omitempty"`
+	SupportsManagedBeneficiaries *bool          `json:"supports_managed_beneficiaries,omitempty"`
+	SupportsPayouts              *bool          `json:"supports_payouts,omitempty"`
+	SupportsPayoutStatusLookup   *bool          `json:"supports_payout_status_lookup,omitempty"`
+	SupportsPayoutReversal       *bool          `json:"supports_payout_reversal,omitempty"`
+	CapacityPerMinute            int            `json:"capacity_per_minute"`
+	Restrictions                 map[string]any `json:"restrictions,omitempty"`
 }
 
 // UpdateCapabilities modifies provider capability bounds and syncs memory + DB + audit_log.
@@ -550,6 +568,33 @@ func (s *Service) UpdateCapabilities(ctx context.Context, actor, providerCode st
 	curCaps.SupportsRefunds = in.SupportsRefunds
 	curCaps.SupportsCapture = in.SupportsCapture
 	curCaps.SupportsRecurring = in.SupportsRecurring
+	if in.SupportsPartialRefunds != nil {
+		curCaps.SupportsPartialRefunds = *in.SupportsPartialRefunds
+	}
+	if in.SupportsDelayedCapture != nil {
+		curCaps.SupportsDelayedCapture = *in.SupportsDelayedCapture
+	}
+	if in.SupportsPartialCapture != nil {
+		curCaps.SupportsPartialCapture = *in.SupportsPartialCapture
+	}
+	if in.SupportsAuthorization != nil {
+		curCaps.SupportsAuthorization = *in.SupportsAuthorization
+	}
+	if in.SupportsSplitSettlement != nil {
+		curCaps.SupportsSplitSettlement = *in.SupportsSplitSettlement
+	}
+	if in.SupportsManagedBeneficiaries != nil {
+		curCaps.SupportsManagedBeneficiaries = *in.SupportsManagedBeneficiaries
+	}
+	if in.SupportsPayouts != nil {
+		curCaps.SupportsPayouts = *in.SupportsPayouts
+	}
+	if in.SupportsPayoutStatusLookup != nil {
+		curCaps.SupportsPayoutStatusLookup = *in.SupportsPayoutStatusLookup
+	}
+	if in.SupportsPayoutReversal != nil {
+		curCaps.SupportsPayoutReversal = *in.SupportsPayoutReversal
+	}
 	if in.Restrictions != nil {
 		curCaps.Restrictions = in.Restrictions
 	}
@@ -561,20 +606,29 @@ func (s *Service) UpdateCapabilities(ctx context.Context, actor, providerCode st
 	if s.pool != nil {
 		err = s.store.inTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 			if _, err := q.UpdateProviderCapabilities(ctx, walletdb.UpdateProviderCapabilitiesParams{
-				DisplayName:         curCaps.DisplayName,
-				Priority:            int32(curCaps.Priority),
-				SupportedCurrencies: curCaps.SupportedCurrencies,
-				SupportedMethods:    curCaps.SupportedMethods,
-				SupportedRegions:    curCaps.SupportedRegions,
-				MinAmount:           curCaps.MinAmount,
-				MaxAmount:           curCaps.MaxAmount,
-				MerchantAccountReq:  curCaps.MerchantAccountRequired,
-				SupportsRefunds:     curCaps.SupportsRefunds,
-				SupportsCapture:     curCaps.SupportsCapture,
-				SupportsRecurring:   curCaps.SupportsRecurring,
-				CapacityPerMinute:   int32(curCaps.CapacityPerMinute),
-				Restrictions:        restrJSON,
-				ProviderCode:        code,
+				DisplayName:                  curCaps.DisplayName,
+				Priority:                     int32(curCaps.Priority),
+				SupportedCurrencies:          curCaps.SupportedCurrencies,
+				SupportedMethods:             curCaps.SupportedMethods,
+				SupportedRegions:             curCaps.SupportedRegions,
+				MinAmount:                    curCaps.MinAmount,
+				MaxAmount:                    curCaps.MaxAmount,
+				MerchantAccountReq:           curCaps.MerchantAccountRequired,
+				SupportsRefunds:              curCaps.SupportsRefunds,
+				SupportsCapture:              curCaps.SupportsCapture,
+				SupportsRecurring:            curCaps.SupportsRecurring,
+				SupportsAuthorization:        curCaps.SupportsAuthorization,
+				SupportsDelayedCapture:       curCaps.SupportsDelayedCapture,
+				SupportsPartialCapture:       curCaps.SupportsPartialCapture,
+				SupportsPartialRefunds:       curCaps.SupportsPartialRefunds,
+				SupportsSplitSettlement:      curCaps.SupportsSplitSettlement,
+				SupportsManagedBeneficiaries: curCaps.SupportsManagedBeneficiaries,
+				SupportsPayouts:              curCaps.SupportsPayouts,
+				SupportsPayoutStatusLookup:   curCaps.SupportsPayoutStatusLookup,
+				SupportsPayoutReversal:       curCaps.SupportsPayoutReversal,
+				CapacityPerMinute:            int32(curCaps.CapacityPerMinute),
+				Restrictions:                 restrJSON,
+				ProviderCode:                 code,
 			}); err != nil {
 				return err
 			}

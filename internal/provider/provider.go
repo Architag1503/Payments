@@ -87,26 +87,35 @@ func IsSafeToFailover(outcome AttemptOutcome, class FailureClass) bool {
 
 // Standard normalized errors returned by provider adapters and registry lookups.
 var (
-	ErrProviderNotFound      = errors.New("provider not configured")
-	ErrDuplicateProvider     = errors.New("provider already registered")
-	ErrProviderDisabled      = errors.New("provider is disabled")
-	ErrUnsupportedMethod     = errors.New("payment method not supported by provider")
-	ErrUnsupportedCurrency   = errors.New("currency not supported by provider")
-	ErrUnsupportedRegion     = errors.New("region not supported by provider")
-	ErrAmountOutOfBounds     = errors.New("amount outside provider capability bounds")
-	ErrRecurringNotSupported = errors.New("recurring payments are not supported by this provider")
-	ErrMissingMerchantAcct   = errors.New("merchant account not configured for provider")
-	ErrRefundNotSupported    = errors.New("refunds are not supported by this provider")
-	ErrInvalidSignature      = errors.New("invalid provider webhook signature")
-	ErrReplayTimestamp       = errors.New("provider webhook timestamp outside tolerance")
-	ErrProviderTimeout       = errors.New("provider request timed out")
-	ErrProviderTransient     = errors.New("transient provider failure")
-	ErrProviderUnavailable   = errors.New("provider service unavailable")
-	ErrProviderRateLimited   = errors.New("provider rate limited")
-	ErrProviderAuthConfig    = errors.New("provider authentication or configuration error")
-	ErrAmbiguousOutcome      = errors.New("provider response timed out with ambiguous payment outcome")
-	ErrProviderDeclined      = errors.New("payment declined by provider")
-	ErrMalformedWebhookEvent = errors.New("malformed provider webhook payload")
+	ErrProviderNotFound           = errors.New("provider not configured")
+	ErrDuplicateProvider          = errors.New("provider already registered")
+	ErrProviderDisabled           = errors.New("provider is disabled")
+	ErrUnsupportedMethod          = errors.New("payment method not supported by provider")
+	ErrUnsupportedCurrency        = errors.New("currency not supported by provider")
+	ErrUnsupportedRegion          = errors.New("region not supported by provider")
+	ErrAmountOutOfBounds          = errors.New("amount outside provider capability bounds")
+	ErrRecurringNotSupported      = errors.New("recurring payments are not supported by this provider")
+	ErrMissingMerchantAcct        = errors.New("merchant account not configured for provider")
+	ErrRefundNotSupported         = errors.New("refunds are not supported by this provider")
+	ErrPartialRefundNotSupported  = errors.New("partial refunds are not supported by this provider")
+	ErrDelayedCaptureNotSupported = errors.New("delayed capture is not supported by this provider")
+	ErrPartialCaptureNotSupported = errors.New("partial capture is not supported by this provider")
+	ErrSplitSettlementNotSupported = errors.New("native split settlement is not supported by this provider")
+	ErrBeneficiariesNotSupported  = errors.New("managed beneficiaries are not supported by this provider")
+	ErrPayoutNotSupported         = errors.New("payouts are not supported by this provider")
+	ErrPayoutLookupNotSupported   = errors.New("payout status lookup is not supported by this provider")
+	ErrPayoutReversalNotSupported = errors.New("payout reversal is not supported by this provider")
+	ErrAuthExpired                = errors.New("provider authorization has expired")
+	ErrInvalidSignature           = errors.New("invalid provider webhook signature")
+	ErrReplayTimestamp            = errors.New("provider webhook timestamp outside tolerance")
+	ErrProviderTimeout            = errors.New("provider request timed out")
+	ErrProviderTransient          = errors.New("transient provider failure")
+	ErrProviderUnavailable        = errors.New("provider service unavailable")
+	ErrProviderRateLimited        = errors.New("provider rate limited")
+	ErrProviderAuthConfig         = errors.New("provider authentication or configuration error")
+	ErrAmbiguousOutcome           = errors.New("provider response timed out with ambiguous payment outcome")
+	ErrProviderDeclined           = errors.New("payment declined by provider")
+	ErrMalformedWebhookEvent      = errors.New("malformed provider webhook payload")
 )
 
 // ProviderError carries a normalized error classification, failover safety outcome,
@@ -168,7 +177,12 @@ func classifySentinel(err error) FailureClass {
 		return FailureCustomerDecline
 	case errors.Is(err, ErrUnsupportedMethod), errors.Is(err, ErrUnsupportedCurrency),
 		errors.Is(err, ErrUnsupportedRegion), errors.Is(err, ErrAmountOutOfBounds),
-		errors.Is(err, ErrRecurringNotSupported):
+		errors.Is(err, ErrRecurringNotSupported), errors.Is(err, ErrRefundNotSupported),
+		errors.Is(err, ErrPartialRefundNotSupported), errors.Is(err, ErrDelayedCaptureNotSupported),
+		errors.Is(err, ErrPartialCaptureNotSupported), errors.Is(err, ErrSplitSettlementNotSupported),
+		errors.Is(err, ErrBeneficiariesNotSupported), errors.Is(err, ErrPayoutNotSupported),
+		errors.Is(err, ErrPayoutLookupNotSupported), errors.Is(err, ErrPayoutReversalNotSupported),
+		errors.Is(err, ErrAuthExpired):
 		return FailureInvalidRequest
 	case errors.Is(err, ErrProviderTransient):
 		return FailureConnection
@@ -224,23 +238,31 @@ func IsRetryable(err error) bool {
 // ProviderCapabilities declares what currencies, methods, regions, amount bounds,
 // and operational features a provider adapter supports.
 type ProviderCapabilities struct {
-	ProviderCode            string         `json:"provider_code"`
-	DisplayName             string         `json:"display_name"`
-	SupportedCurrencies     []string       `json:"supported_currencies"`
-	SupportedMethods        []string       `json:"supported_methods"`
-	SupportedRegions        []string       `json:"supported_regions"`
-	MinAmount               int64          `json:"min_amount"`
-	MaxAmount               int64          `json:"max_amount"`
-	MerchantAccountRequired bool           `json:"merchant_account_required"`
-	Environment             string         `json:"environment"` // "sandbox" | "production"
-	SupportsRefunds         bool           `json:"supports_refunds"`
-	SupportsCapture         bool           `json:"supports_capture"`
-	SupportsAuthorization   bool           `json:"supports_authorization"`
-	SupportsRecurring       bool           `json:"supports_recurring"`
-	Restrictions            map[string]any `json:"restrictions,omitempty"`
-	Enabled                 bool           `json:"enabled"`
-	Priority                int            `json:"priority"`
-	CapacityPerMinute       int            `json:"capacity_per_minute"`
+	ProviderCode               string         `json:"provider_code"`
+	DisplayName                string         `json:"display_name"`
+	SupportedCurrencies        []string       `json:"supported_currencies"`
+	SupportedMethods           []string       `json:"supported_methods"`
+	SupportedRegions           []string       `json:"supported_regions"`
+	MinAmount                  int64          `json:"min_amount"`
+	MaxAmount                  int64          `json:"max_amount"`
+	MerchantAccountRequired    bool           `json:"merchant_account_required"`
+	Environment                string         `json:"environment"` // "sandbox" | "production"
+	SupportsRefunds            bool           `json:"supports_refunds"`
+	SupportsPartialRefunds     bool           `json:"supports_partial_refunds"`
+	SupportsCapture            bool           `json:"supports_capture"`
+	SupportsDelayedCapture     bool           `json:"supports_delayed_capture"`
+	SupportsPartialCapture     bool           `json:"supports_partial_capture"`
+	SupportsAuthorization      bool           `json:"supports_authorization"`
+	SupportsRecurring          bool           `json:"supports_recurring"`
+	SupportsSplitSettlement    bool           `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries bool         `json:"supports_managed_beneficiaries"`
+	SupportsPayouts            bool           `json:"supports_payouts"`
+	SupportsPayoutStatusLookup bool           `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal     bool           `json:"supports_payout_reversal"`
+	Restrictions               map[string]any `json:"restrictions,omitempty"`
+	Enabled                    bool           `json:"enabled"`
+	Priority                   int            `json:"priority"`
+	CapacityPerMinute          int            `json:"capacity_per_minute"`
 }
 
 // EligibilityCheck defines payment request dimensions evaluated against ProviderCapabilities.
@@ -361,26 +383,213 @@ type RefundRequest struct {
 	ProviderReference string
 	Amount            int64
 	Currency          string
+	Partial           bool
 	Reason            string
+	Idempotency       string
+	Scenario          string
 }
 
 // RefundResult reports normalized refund status.
 type RefundResult struct {
 	RefundReference string
 	Status          string
+	FailureCode     string
+	FailureReason   string
+	Simulated       bool
+	Metadata        map[string]any
+}
+
+// AuthorizeRequest requests provider-side authorization without immediate capture.
+type AuthorizeRequest struct {
+	PaymentID          uuid.UUID
+	EscrowID           uuid.UUID
+	MerchantID         uuid.UUID
+	MerchantAccountRef string
+	Amount             int64
+	Currency           string
+	PaymentMethod      string
+	Region             string
+	Description        string
+	Idempotency        string
+	Scenario           string
+}
+
+// AuthorizeResult reports normalized delayed-capture authorization status.
+type AuthorizeResult struct {
+	Provider          string
+	ProviderReference string
+	Status            string // AUTHORIZED, FAILED, PENDING
+	ExpiresAt         time.Time
+	FailureCode       string
+	FailureReason     string
+	Simulated         bool
+	Metadata          map[string]any
+}
+
+// CaptureRequest captures full or partial authorized funds at the provider.
+type CaptureRequest struct {
+	PaymentID         uuid.UUID
+	ProviderReference string
+	Amount            int64
+	Currency          string
+	Partial           bool
+	Idempotency       string
+	Scenario          string
+}
+
+// CaptureResult reports normalized capture status.
+type CaptureResult struct {
+	Provider          string
+	ProviderReference string
+	CaptureReference  string
+	Amount            int64
+	Currency          string
+	Status            string // SUCCEEDED, FAILED, PENDING
+	FailureCode       string
+	FailureReason     string
+	Simulated         bool
+	Metadata          map[string]any
+}
+
+// BeneficiaryRegistrationRequest creates or verifies a provider-managed recipient reference.
+type BeneficiaryRegistrationRequest struct {
+	BeneficiaryID uuid.UUID
+	MerchantID    uuid.UUID
+	DisplayName   string
+	Currency      string
+	ExternalRef   string
+	PayoutMethod  string
+}
+
+// BeneficiaryRegistrationResult summarizes safe provider beneficiary metadata.
+type BeneficiaryRegistrationResult struct {
+	Provider               string
+	ProviderBeneficiaryRef string
+	KYCStatus              string
+	EligibleForPayouts     bool
+	Simulated              bool
+	Metadata               map[string]any
+}
+
+// PayoutRequest initiates a disbursement to a managed beneficiary reference.
+type PayoutRequest struct {
+	PayoutID               uuid.UUID
+	EscrowID               uuid.UUID
+	MerchantID             uuid.UUID
+	BeneficiaryID          uuid.UUID
+	ProviderBeneficiaryRef string
+	PayoutMethod           string
+	Amount                 int64
+	Currency               string
+	Idempotency            string
+	Description            string
+	Scenario               string
+}
+
+// PayoutResult reports normalized provider payout initiation outcome.
+type PayoutResult struct {
+	Provider          string
+	ProviderPayoutRef string
+	Status            string // PENDING, SUCCEEDED, FAILED, REVERSED
+	FailureCode       string
+	FailureReason     string
+	Simulated         bool
+	Metadata          map[string]any
+}
+
+// PayoutStatusResult reports normalized status returned by LookupPayoutStatus.
+type PayoutStatusResult struct {
+	Provider          string
+	ProviderPayoutRef string
+	Found             bool
+	Status            string // PENDING, SUCCEEDED, FAILED, REVERSED, UNKNOWN
+	Amount            int64
+	Currency          string
+	FailureCode       string
+	FailureReason     string
+	Simulated         bool
+	Metadata          map[string]any
+}
+
+// ReversePayoutRequest requests reversal of an accepted/settled payout if supported.
+type ReversePayoutRequest struct {
+	PayoutID          uuid.UUID
+	ProviderPayoutRef string
+	Amount            int64
+	Currency          string
+	Reason            string
+	Idempotency       string
+}
+
+// ReversePayoutResult reports payout reversal outcome.
+type ReversePayoutResult struct {
+	Provider            string
+	ReversalReference   string
+	Status              string
+	Simulated           bool
+	Metadata            map[string]any
+}
+
+// SplitRecipientInput describes one beneficiary share for native provider split settlement.
+type SplitRecipientInput struct {
+	BeneficiaryID          uuid.UUID
+	ProviderBeneficiaryRef string
+	Amount                 int64
+	Currency               string
+}
+
+// SplitSettlementRequest requests native provider-managed split settlement.
+type SplitSettlementRequest struct {
+	PaymentID         uuid.UUID
+	ProviderReference string
+	TotalAmount       int64
+	Currency          string
+	Recipients        []SplitRecipientInput
+	Idempotency       string
+}
+
+// SplitSettlementResult summarizes native provider-managed split settlement.
+type SplitSettlementResult struct {
+	Provider       string
+	SplitReference string
+	Status         string
+	Simulated      bool
+	Metadata       map[string]any
+}
+
+// DelayedCaptureProvider is implemented by adapters supporting separate authorize + capture.
+type DelayedCaptureProvider interface {
+	AuthorizePayment(ctx context.Context, req AuthorizeRequest) (AuthorizeResult, error)
+	CapturePayment(ctx context.Context, req CaptureRequest) (CaptureResult, error)
+	VoidAuthorization(ctx context.Context, providerRef string) error
+}
+
+// PayoutProvider is implemented by adapters supporting managed beneficiaries and payouts.
+type PayoutProvider interface {
+	CreateBeneficiaryReference(ctx context.Context, req BeneficiaryRegistrationRequest) (BeneficiaryRegistrationResult, error)
+	CreatePayout(ctx context.Context, req PayoutRequest) (PayoutResult, error)
+	LookupPayoutStatus(ctx context.Context, providerPayoutRef, idempotencyKey string) (PayoutStatusResult, error)
+	ReversePayout(ctx context.Context, req ReversePayoutRequest) (ReversePayoutResult, error)
+}
+
+// SplitSettlementProvider is implemented by adapters supporting native split settlement.
+type SplitSettlementProvider interface {
+	ExecuteSplitSettlement(ctx context.Context, req SplitSettlementRequest) (SplitSettlementResult, error)
 }
 
 // WebhookEvent is the normalized event decoded from an authentic inbound provider webhook.
 type WebhookEvent struct {
 	Provider          string
+	ObjectType        string // "payment" | "payout" | "refund"
 	EventID           string
 	EventType         string
 	ProviderReference string
-	Status            string // SUCCEEDED, FAILED, PENDING
+	Status            string // SUCCEEDED, FAILED, PENDING, REVERSED, AUTHORIZED
 	Amount            int64
 	Currency          string
 	FailureCode       string
 	FailureReason     string
+	Simulated         bool
 	RawPayload        []byte
 }
 
