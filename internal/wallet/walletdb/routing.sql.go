@@ -305,7 +305,7 @@ func (q *Queries) GetNextFeeScheduleVersion(ctx context.Context, arg GetNextFeeS
 }
 
 const getProviderByCode = `-- name: GetProviderByCode :one
-SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at FROM providers
+SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal FROM providers
 WHERE provider_code = $1
 `
 
@@ -334,12 +334,21 @@ func (q *Queries) GetProviderByCode(ctx context.Context, providerCode string) (P
 		&i.CapabilityVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupportsAuthorization,
+		&i.SupportsDelayedCapture,
+		&i.SupportsPartialCapture,
+		&i.SupportsPartialRefunds,
+		&i.SupportsSplitSettlement,
+		&i.SupportsManagedBeneficiaries,
+		&i.SupportsPayouts,
+		&i.SupportsPayoutStatusLookup,
+		&i.SupportsPayoutReversal,
 	)
 	return i, err
 }
 
 const getProviderByID = `-- name: GetProviderByID :one
-SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at FROM providers
+SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal FROM providers
 WHERE id = $1
 `
 
@@ -368,6 +377,15 @@ func (q *Queries) GetProviderByID(ctx context.Context, id uuid.UUID) (Provider, 
 		&i.CapabilityVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupportsAuthorization,
+		&i.SupportsDelayedCapture,
+		&i.SupportsPartialCapture,
+		&i.SupportsPartialRefunds,
+		&i.SupportsSplitSettlement,
+		&i.SupportsManagedBeneficiaries,
+		&i.SupportsPayouts,
+		&i.SupportsPayoutStatusLookup,
+		&i.SupportsPayoutReversal,
 	)
 	return i, err
 }
@@ -922,7 +940,7 @@ func (q *Queries) ListActiveRoutingPolicies(ctx context.Context, merchantID uuid
 }
 
 const listAmbiguousProcessingPayments = `-- name: ListAmbiguousProcessingPayments :many
-SELECT p.id, p.payment_link_id, p.checkout_session_id, p.merchant_id, p.merchant_wallet_id, p.customer_id, p.payer_wallet_id, p.amount, p.currency, p.payment_method, p.provider, p.provider_reference, p.provider_action_url, p.internal_transaction_id, p.receipt_asset_id, p.status, p.failure_code, p.failure_reason, p.idempotency_key, p.trace_context, p.created_at, p.updated_at, p.settled_at, p.region, p.routing_decision_id, p.attempt_count, p.subscription_id, p.billing_cycle_id, p.invoice_id, p.payment_authorization_id
+SELECT p.id, p.payment_link_id, p.checkout_session_id, p.merchant_id, p.merchant_wallet_id, p.customer_id, p.payer_wallet_id, p.amount, p.currency, p.payment_method, p.provider, p.provider_reference, p.provider_action_url, p.internal_transaction_id, p.receipt_asset_id, p.status, p.failure_code, p.failure_reason, p.idempotency_key, p.trace_context, p.created_at, p.updated_at, p.settled_at, p.region, p.routing_decision_id, p.attempt_count, p.subscription_id, p.billing_cycle_id, p.invoice_id, p.payment_authorization_id, p.escrow_id
 FROM payments p
 WHERE p.status = 'PROCESSING'
   AND p.payment_method <> 'paynest_wallet'
@@ -974,6 +992,7 @@ func (q *Queries) ListAmbiguousProcessingPayments(ctx context.Context, batchSize
 			&i.BillingCycleID,
 			&i.InvoiceID,
 			&i.PaymentAuthorizationID,
+			&i.EscrowID,
 		); err != nil {
 			return nil, err
 		}
@@ -1301,7 +1320,7 @@ func (q *Queries) ListProviderHealthSnapshots(ctx context.Context, arg ListProvi
 }
 
 const listProviders = `-- name: ListProviders :many
-SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at FROM providers
+SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal FROM providers
 ORDER BY priority ASC, provider_code ASC
 `
 
@@ -1336,6 +1355,15 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 			&i.CapabilityVersion,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SupportsAuthorization,
+			&i.SupportsDelayedCapture,
+			&i.SupportsPartialCapture,
+			&i.SupportsPartialRefunds,
+			&i.SupportsSplitSettlement,
+			&i.SupportsManagedBeneficiaries,
+			&i.SupportsPayouts,
+			&i.SupportsPayoutStatusLookup,
+			&i.SupportsPayoutReversal,
 		); err != nil {
 			return nil, err
 		}
@@ -1603,7 +1631,7 @@ SET enabled = $1,
     capability_version = capability_version + 1,
     updated_at = now()
 WHERE provider_code = $2
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
 `
 
 type SetProviderEnabledParams struct {
@@ -1636,6 +1664,15 @@ func (q *Queries) SetProviderEnabled(ctx context.Context, arg SetProviderEnabled
 		&i.CapabilityVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupportsAuthorization,
+		&i.SupportsDelayedCapture,
+		&i.SupportsPartialCapture,
+		&i.SupportsPartialRefunds,
+		&i.SupportsSplitSettlement,
+		&i.SupportsManagedBeneficiaries,
+		&i.SupportsPayouts,
+		&i.SupportsPayoutStatusLookup,
+		&i.SupportsPayoutReversal,
 	)
 	return i, err
 }
@@ -1688,7 +1725,7 @@ SET provider = $1,
     region = CASE WHEN $4::text <> '' THEN $4::text ELSE region END,
     updated_at = now()
 WHERE id = $5
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id, escrow_id
 `
 
 type UpdatePaymentRoutingSelectionParams struct {
@@ -1739,6 +1776,7 @@ func (q *Queries) UpdatePaymentRoutingSelection(ctx context.Context, arg UpdateP
 		&i.BillingCycleID,
 		&i.InvoiceID,
 		&i.PaymentAuthorizationID,
+		&i.EscrowID,
 	)
 	return i, err
 }
@@ -1756,29 +1794,47 @@ SET display_name = COALESCE(NULLIF($1::text, ''), display_name),
     supports_refunds = $9,
     supports_capture = $10,
     supports_recurring = $11,
-    capacity_per_minute = $12,
-    restrictions = $13,
+    supports_authorization = $12,
+    supports_delayed_capture = $13,
+    supports_partial_capture = $14,
+    supports_partial_refunds = $15,
+    supports_split_settlement = $16,
+    supports_managed_beneficiaries = $17,
+    supports_payouts = $18,
+    supports_payout_status_lookup = $19,
+    supports_payout_reversal = $20,
+    capacity_per_minute = $21,
+    restrictions = $22,
     capability_version = capability_version + 1,
     updated_at = now()
-WHERE provider_code = $14
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at
+WHERE provider_code = $23
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
 `
 
 type UpdateProviderCapabilitiesParams struct {
-	DisplayName         string   `json:"display_name"`
-	Priority            int32    `json:"priority"`
-	SupportedCurrencies []string `json:"supported_currencies"`
-	SupportedMethods    []string `json:"supported_methods"`
-	SupportedRegions    []string `json:"supported_regions"`
-	MinAmount           int64    `json:"min_amount"`
-	MaxAmount           int64    `json:"max_amount"`
-	MerchantAccountReq  bool     `json:"merchant_account_req"`
-	SupportsRefunds     bool     `json:"supports_refunds"`
-	SupportsCapture     bool     `json:"supports_capture"`
-	SupportsRecurring   bool     `json:"supports_recurring"`
-	CapacityPerMinute   int32    `json:"capacity_per_minute"`
-	Restrictions        []byte   `json:"restrictions"`
-	ProviderCode        string   `json:"provider_code"`
+	DisplayName                  string   `json:"display_name"`
+	Priority                     int32    `json:"priority"`
+	SupportedCurrencies          []string `json:"supported_currencies"`
+	SupportedMethods             []string `json:"supported_methods"`
+	SupportedRegions             []string `json:"supported_regions"`
+	MinAmount                    int64    `json:"min_amount"`
+	MaxAmount                    int64    `json:"max_amount"`
+	MerchantAccountReq           bool     `json:"merchant_account_req"`
+	SupportsRefunds              bool     `json:"supports_refunds"`
+	SupportsCapture              bool     `json:"supports_capture"`
+	SupportsRecurring            bool     `json:"supports_recurring"`
+	SupportsAuthorization        bool     `json:"supports_authorization"`
+	SupportsDelayedCapture       bool     `json:"supports_delayed_capture"`
+	SupportsPartialCapture       bool     `json:"supports_partial_capture"`
+	SupportsPartialRefunds       bool     `json:"supports_partial_refunds"`
+	SupportsSplitSettlement      bool     `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries bool     `json:"supports_managed_beneficiaries"`
+	SupportsPayouts              bool     `json:"supports_payouts"`
+	SupportsPayoutStatusLookup   bool     `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal       bool     `json:"supports_payout_reversal"`
+	CapacityPerMinute            int32    `json:"capacity_per_minute"`
+	Restrictions                 []byte   `json:"restrictions"`
+	ProviderCode                 string   `json:"provider_code"`
 }
 
 func (q *Queries) UpdateProviderCapabilities(ctx context.Context, arg UpdateProviderCapabilitiesParams) (Provider, error) {
@@ -1794,6 +1850,15 @@ func (q *Queries) UpdateProviderCapabilities(ctx context.Context, arg UpdateProv
 		arg.SupportsRefunds,
 		arg.SupportsCapture,
 		arg.SupportsRecurring,
+		arg.SupportsAuthorization,
+		arg.SupportsDelayedCapture,
+		arg.SupportsPartialCapture,
+		arg.SupportsPartialRefunds,
+		arg.SupportsSplitSettlement,
+		arg.SupportsManagedBeneficiaries,
+		arg.SupportsPayouts,
+		arg.SupportsPayoutStatusLookup,
+		arg.SupportsPayoutReversal,
 		arg.CapacityPerMinute,
 		arg.Restrictions,
 		arg.ProviderCode,
@@ -1821,6 +1886,15 @@ func (q *Queries) UpdateProviderCapabilities(ctx context.Context, arg UpdateProv
 		&i.CapabilityVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupportsAuthorization,
+		&i.SupportsDelayedCapture,
+		&i.SupportsPartialCapture,
+		&i.SupportsPartialRefunds,
+		&i.SupportsSplitSettlement,
+		&i.SupportsManagedBeneficiaries,
+		&i.SupportsPayouts,
+		&i.SupportsPayoutStatusLookup,
+		&i.SupportsPayoutReversal,
 	)
 	return i, err
 }
@@ -1831,7 +1905,7 @@ SET circuit_config = $1,
     capability_version = capability_version + 1,
     updated_at = now()
 WHERE provider_code = $2
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
 `
 
 type UpdateProviderCircuitConfigParams struct {
@@ -1864,6 +1938,15 @@ func (q *Queries) UpdateProviderCircuitConfig(ctx context.Context, arg UpdatePro
 		&i.CapabilityVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupportsAuthorization,
+		&i.SupportsDelayedCapture,
+		&i.SupportsPartialCapture,
+		&i.SupportsPartialRefunds,
+		&i.SupportsSplitSettlement,
+		&i.SupportsManagedBeneficiaries,
+		&i.SupportsPayouts,
+		&i.SupportsPayoutStatusLookup,
+		&i.SupportsPayoutReversal,
 	)
 	return i, err
 }
@@ -1992,6 +2075,9 @@ INSERT INTO providers (
     supported_currencies, supported_methods, supported_regions,
     min_amount, max_amount, merchant_account_req,
     supports_refunds, supports_capture, supports_recurring,
+    supports_authorization, supports_delayed_capture, supports_partial_capture,
+    supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries,
+    supports_payouts, supports_payout_status_lookup, supports_payout_reversal,
     capacity_per_minute, restrictions, circuit_config
 )
 VALUES (
@@ -1999,30 +2085,42 @@ VALUES (
     $6, $7, $8,
     $9, $10, $11,
     $12, $13, $14,
-    $15, $16, $17
+    $15, $16, $17,
+    $18, $19, $20,
+    $21, $22, $23,
+    $24, $25, $26
 )
 ON CONFLICT (provider_code) DO NOTHING
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
 `
 
 type UpsertProviderParams struct {
-	ProviderCode        string   `json:"provider_code"`
-	DisplayName         string   `json:"display_name"`
-	Enabled             bool     `json:"enabled"`
-	Environment         string   `json:"environment"`
-	Priority            int32    `json:"priority"`
-	SupportedCurrencies []string `json:"supported_currencies"`
-	SupportedMethods    []string `json:"supported_methods"`
-	SupportedRegions    []string `json:"supported_regions"`
-	MinAmount           int64    `json:"min_amount"`
-	MaxAmount           int64    `json:"max_amount"`
-	MerchantAccountReq  bool     `json:"merchant_account_req"`
-	SupportsRefunds     bool     `json:"supports_refunds"`
-	SupportsCapture     bool     `json:"supports_capture"`
-	SupportsRecurring   bool     `json:"supports_recurring"`
-	CapacityPerMinute   int32    `json:"capacity_per_minute"`
-	Restrictions        []byte   `json:"restrictions"`
-	CircuitConfig       []byte   `json:"circuit_config"`
+	ProviderCode                 string   `json:"provider_code"`
+	DisplayName                  string   `json:"display_name"`
+	Enabled                      bool     `json:"enabled"`
+	Environment                  string   `json:"environment"`
+	Priority                     int32    `json:"priority"`
+	SupportedCurrencies          []string `json:"supported_currencies"`
+	SupportedMethods             []string `json:"supported_methods"`
+	SupportedRegions             []string `json:"supported_regions"`
+	MinAmount                    int64    `json:"min_amount"`
+	MaxAmount                    int64    `json:"max_amount"`
+	MerchantAccountReq           bool     `json:"merchant_account_req"`
+	SupportsRefunds              bool     `json:"supports_refunds"`
+	SupportsCapture              bool     `json:"supports_capture"`
+	SupportsRecurring            bool     `json:"supports_recurring"`
+	SupportsAuthorization        bool     `json:"supports_authorization"`
+	SupportsDelayedCapture       bool     `json:"supports_delayed_capture"`
+	SupportsPartialCapture       bool     `json:"supports_partial_capture"`
+	SupportsPartialRefunds       bool     `json:"supports_partial_refunds"`
+	SupportsSplitSettlement      bool     `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries bool     `json:"supports_managed_beneficiaries"`
+	SupportsPayouts              bool     `json:"supports_payouts"`
+	SupportsPayoutStatusLookup   bool     `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal       bool     `json:"supports_payout_reversal"`
+	CapacityPerMinute            int32    `json:"capacity_per_minute"`
+	Restrictions                 []byte   `json:"restrictions"`
+	CircuitConfig                []byte   `json:"circuit_config"`
 }
 
 func (q *Queries) UpsertProvider(ctx context.Context, arg UpsertProviderParams) (Provider, error) {
@@ -2041,6 +2139,15 @@ func (q *Queries) UpsertProvider(ctx context.Context, arg UpsertProviderParams) 
 		arg.SupportsRefunds,
 		arg.SupportsCapture,
 		arg.SupportsRecurring,
+		arg.SupportsAuthorization,
+		arg.SupportsDelayedCapture,
+		arg.SupportsPartialCapture,
+		arg.SupportsPartialRefunds,
+		arg.SupportsSplitSettlement,
+		arg.SupportsManagedBeneficiaries,
+		arg.SupportsPayouts,
+		arg.SupportsPayoutStatusLookup,
+		arg.SupportsPayoutReversal,
 		arg.CapacityPerMinute,
 		arg.Restrictions,
 		arg.CircuitConfig,
@@ -2068,6 +2175,15 @@ func (q *Queries) UpsertProvider(ctx context.Context, arg UpsertProviderParams) 
 		&i.CapabilityVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupportsAuthorization,
+		&i.SupportsDelayedCapture,
+		&i.SupportsPartialCapture,
+		&i.SupportsPartialRefunds,
+		&i.SupportsSplitSettlement,
+		&i.SupportsManagedBeneficiaries,
+		&i.SupportsPayouts,
+		&i.SupportsPayoutStatusLookup,
+		&i.SupportsPayoutReversal,
 	)
 	return i, err
 }

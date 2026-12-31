@@ -200,6 +200,24 @@ type AuditLog struct {
 	TraceID   string    `json:"trace_id"`
 }
 
+type Beneficiary struct {
+	ID                     uuid.UUID  `json:"id"`
+	MerchantID             uuid.UUID  `json:"merchant_id"`
+	DisplayName            string     `json:"display_name"`
+	BeneficiaryType        string     `json:"beneficiary_type"`
+	SettlementMode         string     `json:"settlement_mode"`
+	WalletID               *uuid.UUID `json:"wallet_id"`
+	Currency               string     `json:"currency"`
+	ProviderCode           string     `json:"provider_code"`
+	ProviderBeneficiaryRef string     `json:"provider_beneficiary_ref"`
+	PayoutMethod           string     `json:"payout_method"`
+	KycStatus              string     `json:"kyc_status"`
+	Status                 string     `json:"status"`
+	Metadata               []byte     `json:"metadata"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
+}
+
 type BillingAttempt struct {
 	ID                    uuid.UUID          `json:"id"`
 	BillingCycleID        uuid.UUID          `json:"billing_cycle_id"`
@@ -297,6 +315,136 @@ type Entry struct {
 	Amount        int64          `json:"amount"`
 	Currency      string         `json:"currency"`
 	CreatedAt     time.Time      `json:"created_at"`
+}
+
+type EscrowArrangement struct {
+	ID                   uuid.UUID          `json:"id"`
+	MerchantID           uuid.UUID          `json:"merchant_id"`
+	MerchantWalletID     uuid.UUID          `json:"merchant_wallet_id"`
+	CustomerID           *uuid.UUID         `json:"customer_id"`
+	PayerWalletID        *uuid.UUID         `json:"payer_wallet_id"`
+	PaymentLinkID        *uuid.UUID         `json:"payment_link_id"`
+	PrimaryPaymentID     *uuid.UUID         `json:"primary_payment_id"`
+	SplitConfigID        *uuid.UUID         `json:"split_config_id"`
+	SplitConfigVersion   pgtype.Int4        `json:"split_config_version"`
+	Title                string             `json:"title"`
+	Description          string             `json:"description"`
+	Currency             string             `json:"currency"`
+	ExpectedAmount       int64              `json:"expected_amount"`
+	FundedAmount         int64              `json:"funded_amount"`
+	HeldAmount           int64              `json:"held_amount"`
+	ReleasedAmount       int64              `json:"released_amount"`
+	RefundedAmount       int64              `json:"refunded_amount"`
+	PendingReleaseAmount int64              `json:"pending_release_amount"`
+	PendingRefundAmount  int64              `json:"pending_refund_amount"`
+	FundingMode          string             `json:"funding_mode"`
+	SettlementMode       string             `json:"settlement_mode"`
+	AutoHold             bool               `json:"auto_hold"`
+	Status               string             `json:"status"`
+	PreDisputeStatus     string             `json:"pre_dispute_status"`
+	DisputeReason        string             `json:"dispute_reason"`
+	DisputedAt           pgtype.Timestamptz `json:"disputed_at"`
+	DisputeResolvedAt    pgtype.Timestamptz `json:"dispute_resolved_at"`
+	DisputeResolution    string             `json:"dispute_resolution"`
+	ProviderCode         string             `json:"provider_code"`
+	ProviderAuthRef      string             `json:"provider_auth_ref"`
+	AuthStatus           string             `json:"auth_status"`
+	AuthExpiresAt        pgtype.Timestamptz `json:"auth_expires_at"`
+	ReleaseCondition     string             `json:"release_condition"`
+	FundingTxID          *uuid.UUID         `json:"funding_tx_id"`
+	ExpiresAt            time.Time          `json:"expires_at"`
+	FundedAt             pgtype.Timestamptz `json:"funded_at"`
+	HeldAt               pgtype.Timestamptz `json:"held_at"`
+	CancelledAt          pgtype.Timestamptz `json:"cancelled_at"`
+	ExpiredAt            pgtype.Timestamptz `json:"expired_at"`
+	IdempotencyKey       string             `json:"idempotency_key"`
+	Version              int32              `json:"version"`
+	Metadata             []byte             `json:"metadata"`
+	CreatedAt            time.Time          `json:"created_at"`
+	UpdatedAt            time.Time          `json:"updated_at"`
+}
+
+type EscrowEvent struct {
+	ID            int64     `json:"id"`
+	EscrowID      uuid.UUID `json:"escrow_id"`
+	MerchantID    uuid.UUID `json:"merchant_id"`
+	EventType     string    `json:"event_type"`
+	FromStatus    string    `json:"from_status"`
+	ToStatus      string    `json:"to_status"`
+	ActorType     string    `json:"actor_type"`
+	ActorID       string    `json:"actor_id"`
+	Reason        string    `json:"reason"`
+	Metadata      []byte    `json:"metadata"`
+	CorrelationID string    `json:"correlation_id"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type EscrowHold struct {
+	ID              uuid.UUID  `json:"id"`
+	EscrowID        uuid.UUID  `json:"escrow_id"`
+	SourceAccountID uuid.UUID  `json:"source_account_id"`
+	WalletID        *uuid.UUID `json:"wallet_id"`
+	Amount          int64      `json:"amount"`
+	RemainingAmount int64      `json:"remaining_amount"`
+	Currency        string     `json:"currency"`
+	Status          string     `json:"status"`
+	HoldTxID        uuid.UUID  `json:"hold_tx_id"`
+	IdempotencyKey  string     `json:"idempotency_key"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type EscrowRefund struct {
+	ID                  uuid.UUID          `json:"id"`
+	EscrowID            uuid.UUID          `json:"escrow_id"`
+	MerchantID          uuid.UUID          `json:"merchant_id"`
+	PaymentID           *uuid.UUID         `json:"payment_id"`
+	Amount              int64              `json:"amount"`
+	Currency            string             `json:"currency"`
+	RefundType          string             `json:"refund_type"`
+	DestinationType     string             `json:"destination_type"`
+	DestinationWalletID *uuid.UUID         `json:"destination_wallet_id"`
+	ProviderCode        string             `json:"provider_code"`
+	ProviderRefundRef   string             `json:"provider_refund_ref"`
+	Status              string             `json:"status"`
+	ReserveTxID         *uuid.UUID         `json:"reserve_tx_id"`
+	SettleTxID          *uuid.UUID         `json:"settle_tx_id"`
+	FailureCode         string             `json:"failure_code"`
+	FailureReason       string             `json:"failure_reason"`
+	LeaseOwner          string             `json:"lease_owner"`
+	LeaseExpiresAt      pgtype.Timestamptz `json:"lease_expires_at"`
+	FencingToken        int64              `json:"fencing_token"`
+	NextAttemptAt       pgtype.Timestamptz `json:"next_attempt_at"`
+	AttemptCount        int32              `json:"attempt_count"`
+	ActorType           string             `json:"actor_type"`
+	ActorID             string             `json:"actor_id"`
+	Reason              string             `json:"reason"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+	CompletedAt         pgtype.Timestamptz `json:"completed_at"`
+}
+
+type EscrowRelease struct {
+	ID                  uuid.UUID          `json:"id"`
+	EscrowID            uuid.UUID          `json:"escrow_id"`
+	MerchantID          uuid.UUID          `json:"merchant_id"`
+	Amount              int64              `json:"amount"`
+	PlatformFeeAmount   int64              `json:"platform_fee_amount"`
+	DistributableAmount int64              `json:"distributable_amount"`
+	Currency            string             `json:"currency"`
+	ReleaseType         string             `json:"release_type"`
+	Status              string             `json:"status"`
+	SplitConfigID       *uuid.UUID         `json:"split_config_id"`
+	SplitConfigVersion  pgtype.Int4        `json:"split_config_version"`
+	LedgerTxID          *uuid.UUID         `json:"ledger_tx_id"`
+	ActorType           string             `json:"actor_type"`
+	ActorID             string             `json:"actor_id"`
+	Reason              string             `json:"reason"`
+	IdempotencyKey      string             `json:"idempotency_key"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+	CompletedAt         pgtype.Timestamptz `json:"completed_at"`
 }
 
 type FXQuote struct {
@@ -440,6 +588,7 @@ type Payment struct {
 	BillingCycleID         *uuid.UUID             `json:"billing_cycle_id"`
 	InvoiceID              *uuid.UUID             `json:"invoice_id"`
 	PaymentAuthorizationID *uuid.UUID             `json:"payment_authorization_id"`
+	EscrowID               *uuid.UUID             `json:"escrow_id"`
 }
 
 type PaymentAsset struct {
@@ -481,24 +630,26 @@ type PaymentAuthorization struct {
 }
 
 type PaymentLink struct {
-	ID               uuid.UUID          `json:"id"`
-	PublicID         string             `json:"public_id"`
-	MerchantID       uuid.UUID          `json:"merchant_id"`
-	MerchantWalletID uuid.UUID          `json:"merchant_wallet_id"`
-	Title            string             `json:"title"`
-	Description      string             `json:"description"`
-	Amount           int64              `json:"amount"`
-	Currency         string             `json:"currency"`
-	AllowedMethods   []string           `json:"allowed_methods"`
-	Reusable         bool               `json:"reusable"`
-	Status           string             `json:"status"`
-	CustomerEmail    string             `json:"customer_email"`
-	CustomerName     string             `json:"customer_name"`
-	Metadata         []byte             `json:"metadata"`
-	ExpiresAt        time.Time          `json:"expires_at"`
-	DeactivatedAt    pgtype.Timestamptz `json:"deactivated_at"`
-	CreatedAt        time.Time          `json:"created_at"`
-	UpdatedAt        time.Time          `json:"updated_at"`
+	ID                 uuid.UUID          `json:"id"`
+	PublicID           string             `json:"public_id"`
+	MerchantID         uuid.UUID          `json:"merchant_id"`
+	MerchantWalletID   uuid.UUID          `json:"merchant_wallet_id"`
+	Title              string             `json:"title"`
+	Description        string             `json:"description"`
+	Amount             int64              `json:"amount"`
+	Currency           string             `json:"currency"`
+	AllowedMethods     []string           `json:"allowed_methods"`
+	Reusable           bool               `json:"reusable"`
+	Status             string             `json:"status"`
+	CustomerEmail      string             `json:"customer_email"`
+	CustomerName       string             `json:"customer_name"`
+	Metadata           []byte             `json:"metadata"`
+	ExpiresAt          time.Time          `json:"expires_at"`
+	DeactivatedAt      pgtype.Timestamptz `json:"deactivated_at"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+	SplitConfigID      *uuid.UUID         `json:"split_config_id"`
+	SplitConfigVersion pgtype.Int4        `json:"split_config_version"`
 }
 
 type PaymentStateEvent struct {
@@ -513,28 +664,88 @@ type PaymentStateEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type Provider struct {
-	ID                  uuid.UUID `json:"id"`
+type PayoutAttempt struct {
+	ID                  int64     `json:"id"`
+	PayoutID            uuid.UUID `json:"payout_id"`
+	AttemptNumber       int32     `json:"attempt_number"`
 	ProviderCode        string    `json:"provider_code"`
-	DisplayName         string    `json:"display_name"`
-	Enabled             bool      `json:"enabled"`
-	Environment         string    `json:"environment"`
-	Priority            int32     `json:"priority"`
-	SupportedCurrencies []string  `json:"supported_currencies"`
-	SupportedMethods    []string  `json:"supported_methods"`
-	SupportedRegions    []string  `json:"supported_regions"`
-	MinAmount           int64     `json:"min_amount"`
-	MaxAmount           int64     `json:"max_amount"`
-	MerchantAccountReq  bool      `json:"merchant_account_req"`
-	SupportsRefunds     bool      `json:"supports_refunds"`
-	SupportsCapture     bool      `json:"supports_capture"`
-	SupportsRecurring   bool      `json:"supports_recurring"`
-	CapacityPerMinute   int32     `json:"capacity_per_minute"`
-	Restrictions        []byte    `json:"restrictions"`
-	CircuitConfig       []byte    `json:"circuit_config"`
-	CapabilityVersion   int32     `json:"capability_version"`
+	Operation           string    `json:"operation"`
+	IdempotencyKey      string    `json:"idempotency_key"`
+	ProviderPayoutRef   string    `json:"provider_payout_ref"`
+	Status              string    `json:"status"`
+	ErrorCode           string    `json:"error_code"`
+	ErrorMessage        string    `json:"error_message"`
+	ErrorClassification string    `json:"error_classification"`
+	ResponseMetadata    []byte    `json:"response_metadata"`
+	LatencyMs           int32     `json:"latency_ms"`
 	CreatedAt           time.Time `json:"created_at"`
-	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+type PayoutInstruction struct {
+	ID                     uuid.UUID          `json:"id"`
+	EscrowID               *uuid.UUID         `json:"escrow_id"`
+	EscrowReleaseID        *uuid.UUID         `json:"escrow_release_id"`
+	SplitAllocationID      uuid.UUID          `json:"split_allocation_id"`
+	MerchantID             uuid.UUID          `json:"merchant_id"`
+	BeneficiaryID          uuid.UUID          `json:"beneficiary_id"`
+	SettlementMode         string             `json:"settlement_mode"`
+	WalletID               *uuid.UUID         `json:"wallet_id"`
+	ProviderCode           string             `json:"provider_code"`
+	ProviderBeneficiaryRef string             `json:"provider_beneficiary_ref"`
+	PayoutMethod           string             `json:"payout_method"`
+	Amount                 int64              `json:"amount"`
+	Currency               string             `json:"currency"`
+	Status                 string             `json:"status"`
+	ProviderPayoutRef      string             `json:"provider_payout_ref"`
+	IdempotencyKey         string             `json:"idempotency_key"`
+	ReserveTxID            *uuid.UUID         `json:"reserve_tx_id"`
+	SettlementTxID         *uuid.UUID         `json:"settlement_tx_id"`
+	ReversalTxID           *uuid.UUID         `json:"reversal_tx_id"`
+	AttemptCount           int32              `json:"attempt_count"`
+	MaxAttempts            int32              `json:"max_attempts"`
+	NextAttemptAt          pgtype.Timestamptz `json:"next_attempt_at"`
+	LeaseOwner             string             `json:"lease_owner"`
+	LeaseExpiresAt         pgtype.Timestamptz `json:"lease_expires_at"`
+	FencingToken           int64              `json:"fencing_token"`
+	FailureCode            string             `json:"failure_code"`
+	FailureReason          string             `json:"failure_reason"`
+	SafeMetadata           []byte             `json:"safe_metadata"`
+	CreatedAt              time.Time          `json:"created_at"`
+	UpdatedAt              time.Time          `json:"updated_at"`
+	CompletedAt            pgtype.Timestamptz `json:"completed_at"`
+}
+
+type Provider struct {
+	ID                           uuid.UUID `json:"id"`
+	ProviderCode                 string    `json:"provider_code"`
+	DisplayName                  string    `json:"display_name"`
+	Enabled                      bool      `json:"enabled"`
+	Environment                  string    `json:"environment"`
+	Priority                     int32     `json:"priority"`
+	SupportedCurrencies          []string  `json:"supported_currencies"`
+	SupportedMethods             []string  `json:"supported_methods"`
+	SupportedRegions             []string  `json:"supported_regions"`
+	MinAmount                    int64     `json:"min_amount"`
+	MaxAmount                    int64     `json:"max_amount"`
+	MerchantAccountReq           bool      `json:"merchant_account_req"`
+	SupportsRefunds              bool      `json:"supports_refunds"`
+	SupportsCapture              bool      `json:"supports_capture"`
+	SupportsRecurring            bool      `json:"supports_recurring"`
+	CapacityPerMinute            int32     `json:"capacity_per_minute"`
+	Restrictions                 []byte    `json:"restrictions"`
+	CircuitConfig                []byte    `json:"circuit_config"`
+	CapabilityVersion            int32     `json:"capability_version"`
+	CreatedAt                    time.Time `json:"created_at"`
+	UpdatedAt                    time.Time `json:"updated_at"`
+	SupportsAuthorization        bool      `json:"supports_authorization"`
+	SupportsDelayedCapture       bool      `json:"supports_delayed_capture"`
+	SupportsPartialCapture       bool      `json:"supports_partial_capture"`
+	SupportsPartialRefunds       bool      `json:"supports_partial_refunds"`
+	SupportsSplitSettlement      bool      `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries bool      `json:"supports_managed_beneficiaries"`
+	SupportsPayouts              bool      `json:"supports_payouts"`
+	SupportsPayoutStatusLookup   bool      `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal       bool      `json:"supports_payout_reversal"`
 }
 
 type ProviderAccount struct {
@@ -690,6 +901,78 @@ type RoutingPolicyVersion struct {
 	ChangedBy    string    `json:"changed_by"`
 	ChangeReason string    `json:"change_reason"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+type SplitAllocation struct {
+	ID                 uuid.UUID   `json:"id"`
+	EscrowID           *uuid.UUID  `json:"escrow_id"`
+	EscrowReleaseID    *uuid.UUID  `json:"escrow_release_id"`
+	PaymentID          *uuid.UUID  `json:"payment_id"`
+	MerchantID         uuid.UUID   `json:"merchant_id"`
+	SplitConfigID      *uuid.UUID  `json:"split_config_id"`
+	SplitConfigVersion pgtype.Int4 `json:"split_config_version"`
+	BeneficiaryID      *uuid.UUID  `json:"beneficiary_id"`
+	BeneficiaryType    string      `json:"beneficiary_type"`
+	SettlementMode     string      `json:"settlement_mode"`
+	TargetWalletID     *uuid.UUID  `json:"target_wallet_id"`
+	AllocationType     string      `json:"allocation_type"`
+	AllocationValue    string      `json:"allocation_value"`
+	Amount             int64       `json:"amount"`
+	Currency           string      `json:"currency"`
+	Priority           int32       `json:"priority"`
+	IsRemainder        bool        `json:"is_remainder"`
+	RuleSnapshot       []byte      `json:"rule_snapshot"`
+	CreatedAt          time.Time   `json:"created_at"`
+}
+
+type SplitConfiguration struct {
+	ID                     uuid.UUID  `json:"id"`
+	MerchantID             uuid.UUID  `json:"merchant_id"`
+	Name                   string     `json:"name"`
+	Description            string     `json:"description"`
+	Currency               string     `json:"currency"`
+	Active                 bool       `json:"active"`
+	CurrentVersion         int32      `json:"current_version"`
+	PlatformFeeBps         int32      `json:"platform_fee_bps"`
+	PlatformFeeFixedMinor  int64      `json:"platform_fee_fixed_minor"`
+	PlatformFeeMode        string     `json:"platform_fee_mode"`
+	RemainderPolicy        string     `json:"remainder_policy"`
+	RemainderBeneficiaryID *uuid.UUID `json:"remainder_beneficiary_id"`
+	RoundingMode           string     `json:"rounding_mode"`
+	EffectiveAt            time.Time  `json:"effective_at"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
+}
+
+type SplitConfigurationRule struct {
+	ID               uuid.UUID `json:"id"`
+	SplitConfigID    uuid.UUID `json:"split_config_id"`
+	Version          int32     `json:"version"`
+	BeneficiaryID    uuid.UUID `json:"beneficiary_id"`
+	AllocationType   string    `json:"allocation_type"`
+	PercentageBps    int32     `json:"percentage_bps"`
+	PercentageExact  string    `json:"percentage_exact"`
+	FixedAmountMinor int64     `json:"fixed_amount_minor"`
+	Priority         int32     `json:"priority"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+type SplitConfigurationVersion struct {
+	ID                     uuid.UUID  `json:"id"`
+	SplitConfigID          uuid.UUID  `json:"split_config_id"`
+	Version                int32      `json:"version"`
+	Currency               string     `json:"currency"`
+	PlatformFeeBps         int32      `json:"platform_fee_bps"`
+	PlatformFeeFixedMinor  int64      `json:"platform_fee_fixed_minor"`
+	PlatformFeeMode        string     `json:"platform_fee_mode"`
+	RemainderPolicy        string     `json:"remainder_policy"`
+	RemainderBeneficiaryID *uuid.UUID `json:"remainder_beneficiary_id"`
+	RoundingMode           string     `json:"rounding_mode"`
+	RulesSnapshot          []byte     `json:"rules_snapshot"`
+	Active                 bool       `json:"active"`
+	EffectiveAt            time.Time  `json:"effective_at"`
+	CreatedBy              string     `json:"created_by"`
+	CreatedAt              time.Time  `json:"created_at"`
 }
 
 type Subscription struct {

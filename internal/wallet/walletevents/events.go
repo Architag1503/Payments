@@ -55,6 +55,26 @@ const (
 
 	BillingCycleCreated   = "wallet.billing_cycle.created.v1"
 	BillingCycleCompleted = "wallet.billing_cycle.completed.v1"
+
+	EscrowCreated            = "wallet.escrow.created.v1"
+	EscrowFunded             = "wallet.escrow.funded.v1"
+	EscrowHeld               = "wallet.escrow.held.v1"
+	EscrowPartiallyReleased  = "wallet.escrow.partially_released.v1"
+	EscrowReleased           = "wallet.escrow.released.v1"
+	EscrowRefundInitiated    = "wallet.escrow.refund_initiated.v1"
+	EscrowPartiallyRefunded  = "wallet.escrow.partially_refunded.v1"
+	EscrowRefunded           = "wallet.escrow.refunded.v1"
+	EscrowDisputed           = "wallet.escrow.disputed.v1"
+	EscrowDisputeResolved    = "wallet.escrow.dispute_resolved.v1"
+	EscrowCancelled          = "wallet.escrow.cancelled.v1"
+	EscrowExpired            = "wallet.escrow.expired.v1"
+
+	SplitAllocated = "wallet.split.allocated.v1"
+
+	PayoutQueued    = "wallet.payout.queued.v1"
+	PayoutSucceeded = "wallet.payout.succeeded.v1"
+	PayoutFailed    = "wallet.payout.failed.v1"
+	PayoutReversed  = "wallet.payout.reversed.v1"
 )
 
 // Subject is the subject events of type t are published on, like
@@ -194,4 +214,50 @@ type BillingCycleEvent struct {
 	Status         string     `json:"status"`
 	InvoiceID      *uuid.UUID `json:"invoice_id,omitempty"`
 	PaymentID      *uuid.UUID `json:"payment_id,omitempty"`
+}
+
+// EscrowEvent is emitted on escrow lifecycle transitions, holds, releases, refunds, and disputes.
+type EscrowEvent struct {
+	EscrowID       uuid.UUID  `json:"escrow_id"`
+	MerchantID     uuid.UUID  `json:"merchant_id"`
+	CustomerID     *uuid.UUID `json:"customer_id,omitempty"`
+	PaymentID      *uuid.UUID `json:"payment_id,omitempty"`
+	ReleaseID      *uuid.UUID `json:"release_id,omitempty"`
+	RefundID       *uuid.UUID `json:"refund_id,omitempty"`
+	Status         string     `json:"status"`
+	Amount         int64      `json:"amount,omitempty"`
+	Currency       string     `json:"currency"`
+	RemainingHeld  int64      `json:"remaining_held,omitempty"`
+	ReleasedAmount int64      `json:"released_amount,omitempty"`
+	RefundedAmount int64      `json:"refunded_amount,omitempty"`
+	Reason         string     `json:"reason,omitempty"`
+	CorrelationID  string     `json:"correlation_id,omitempty"`
+}
+
+// SplitAllocationEvent is emitted when split allocations are calculated and snapshotted.
+type SplitAllocationEvent struct {
+	EscrowID          *uuid.UUID `json:"escrow_id,omitempty"`
+	EscrowReleaseID   *uuid.UUID `json:"escrow_release_id,omitempty"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	SplitConfigID     *uuid.UUID `json:"split_config_id,omitempty"`
+	SplitConfigVer    int32      `json:"split_config_version,omitempty"`
+	TotalAmount       int64      `json:"total_amount"`
+	PlatformFeeAmount int64      `json:"platform_fee_amount"`
+	Currency          string     `json:"currency"`
+	AllocationCount   int        `json:"allocation_count"`
+}
+
+// PayoutEvent is emitted on beneficiary payout state transitions.
+type PayoutEvent struct {
+	PayoutID          uuid.UUID  `json:"payout_id"`
+	EscrowID          *uuid.UUID `json:"escrow_id,omitempty"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	BeneficiaryID     uuid.UUID  `json:"beneficiary_id"`
+	ProviderCode      string     `json:"provider_code,omitempty"`
+	ProviderPayoutRef string     `json:"provider_payout_ref,omitempty"`
+	Amount            int64      `json:"amount"`
+	Currency          string     `json:"currency"`
+	Status            string     `json:"status"`
+	FailureCode       string     `json:"failure_code,omitempty"`
+	FailureReason     string     `json:"failure_reason,omitempty"`
 }

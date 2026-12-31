@@ -4,6 +4,9 @@ INSERT INTO providers (
     supported_currencies, supported_methods, supported_regions,
     min_amount, max_amount, merchant_account_req,
     supports_refunds, supports_capture, supports_recurring,
+    supports_authorization, supports_delayed_capture, supports_partial_capture,
+    supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries,
+    supports_payouts, supports_payout_status_lookup, supports_payout_reversal,
     capacity_per_minute, restrictions, circuit_config
 )
 VALUES (
@@ -11,7 +14,10 @@ VALUES (
     $6, $7, $8,
     $9, $10, $11,
     $12, $13, $14,
-    $15, $16, $17
+    $15, $16, $17,
+    $18, $19, $20,
+    $21, $22, $23,
+    $24, $25, $26
 )
 ON CONFLICT (provider_code) DO NOTHING
 RETURNING *;
@@ -49,6 +55,15 @@ SET display_name = COALESCE(NULLIF(@display_name::text, ''), display_name),
     supports_refunds = @supports_refunds,
     supports_capture = @supports_capture,
     supports_recurring = @supports_recurring,
+    supports_authorization = @supports_authorization,
+    supports_delayed_capture = @supports_delayed_capture,
+    supports_partial_capture = @supports_partial_capture,
+    supports_partial_refunds = @supports_partial_refunds,
+    supports_split_settlement = @supports_split_settlement,
+    supports_managed_beneficiaries = @supports_managed_beneficiaries,
+    supports_payouts = @supports_payouts,
+    supports_payout_status_lookup = @supports_payout_status_lookup,
+    supports_payout_reversal = @supports_payout_reversal,
     capacity_per_minute = @capacity_per_minute,
     restrictions = @restrictions,
     capability_version = capability_version + 1,

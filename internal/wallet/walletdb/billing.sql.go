@@ -312,7 +312,7 @@ VALUES (
     $9, $10, $11, $12, $13,
     $14, $15, $16, $17
 )
-RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id
+RETURNING id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id, escrow_id
 `
 
 type CreateSubscriptionPaymentParams struct {
@@ -387,6 +387,7 @@ func (q *Queries) CreateSubscriptionPayment(ctx context.Context, arg CreateSubsc
 		&i.BillingCycleID,
 		&i.InvoiceID,
 		&i.PaymentAuthorizationID,
+		&i.EscrowID,
 	)
 	return i, err
 }
@@ -676,7 +677,7 @@ func (q *Queries) GetInvoiceByID(ctx context.Context, id uuid.UUID) (Invoice, er
 }
 
 const getPaymentByBillingCycleOpenOrSucceeded = `-- name: GetPaymentByBillingCycleOpenOrSucceeded :one
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id, escrow_id FROM payments
 WHERE billing_cycle_id = $1
   AND status IN ('CREATED', 'PENDING', 'PROCESSING', 'SUCCEEDED')
 ORDER BY created_at DESC
@@ -717,6 +718,7 @@ func (q *Queries) GetPaymentByBillingCycleOpenOrSucceeded(ctx context.Context, b
 		&i.BillingCycleID,
 		&i.InvoiceID,
 		&i.PaymentAuthorizationID,
+		&i.EscrowID,
 	)
 	return i, err
 }
@@ -1304,7 +1306,7 @@ func (q *Queries) ListMerchantBillingAttempts(ctx context.Context, arg ListMerch
 }
 
 const listPaymentsByBillingCycle = `-- name: ListPaymentsByBillingCycle :many
-SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id FROM payments
+SELECT id, payment_link_id, checkout_session_id, merchant_id, merchant_wallet_id, customer_id, payer_wallet_id, amount, currency, payment_method, provider, provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id, status, failure_code, failure_reason, idempotency_key, trace_context, created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, subscription_id, billing_cycle_id, invoice_id, payment_authorization_id, escrow_id FROM payments
 WHERE billing_cycle_id = $1
 ORDER BY created_at ASC
 `
@@ -1349,6 +1351,7 @@ func (q *Queries) ListPaymentsByBillingCycle(ctx context.Context, billingCycleID
 			&i.BillingCycleID,
 			&i.InvoiceID,
 			&i.PaymentAuthorizationID,
+			&i.EscrowID,
 		); err != nil {
 			return nil, err
 		}

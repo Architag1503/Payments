@@ -26,8 +26,12 @@ type (
 		CreatedAt time.Time  `json:"created_at"`
 	}
 	balanceResponse struct {
-		WalletID uuid.UUID `json:"wallet_id"`
-		Balance  Money     `json:"balance"`
+		WalletID             uuid.UUID `json:"wallet_id"`
+		Balance              Money     `json:"balance"`
+		AvailableBalance     int64     `json:"available_balance"`
+		HeldBalance          int64     `json:"held_balance"`
+		PendingPayoutBalance int64     `json:"pending_payout_balance"`
+		TotalBalance         int64     `json:"total_balance"`
 	}
 	depositResponse struct {
 		TransactionID uuid.UUID `json:"transaction_id"`
@@ -87,6 +91,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /v1/wallets", httpx.HandlerFunc(h.createWallet))
 	mux.Handle("GET /v1/wallets/{id}", httpx.HandlerFunc(h.getWallet))
 	mux.Handle("GET /v1/wallets/{id}/balance", httpx.HandlerFunc(h.getBalance))
+	mux.Handle("GET /v1/wallets/{id}/escrow-balance", httpx.HandlerFunc(h.getEscrowBalance))
 	mux.Handle("POST /v1/wallets/{id}/deposits", httpx.HandlerFunc(h.deposit))
 	mux.Handle("GET /v1/wallets/{id}/entries", httpx.HandlerFunc(h.listEntries))
 	mux.Handle("GET /v1/wallets/{id}/statement.csv", httpx.HandlerFunc(h.statement))
@@ -173,14 +178,31 @@ func (h *Handler) getBalance(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	b, err := h.as(r).Balance(r.Context(), id)
+	bd, err := h.as(r).BalanceBreakdown(r.Context(), id)
 	if err != nil {
 		return err
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, balanceResponse{
-		WalletID: b.AccountID,
-		Balance:  Money{Amount: b.Balance, Currency: b.Currency},
+		WalletID:             bd.WalletID,
+		Balance:              Money{Amount: bd.AvailableBalance, Currency: bd.Currency},
+		AvailableBalance:     bd.AvailableBalance,
+		HeldBalance:          bd.HeldBalance,
+		PendingPayoutBalance: bd.PendingPayoutBalance,
+		TotalBalance:         bd.TotalBalance,
 	})
+	return nil
+}
+
+func (h *Handler) getEscrowBalance(w http.ResponseWriter, r *http.Request) error {
+	id, err := walletID(r)
+	if err != nil {
+		return err
+	}
+	bd, err := h.as(r).BalanceBreakdown(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, bd)
 	return nil
 }
 
