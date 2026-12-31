@@ -210,6 +210,66 @@ func compose(evt events.Event) (Message, bool, error) {
 			m.Subject = "Beneficiary payout reversed: " + money(po.Amount, po.Currency)
 			m.Body = fmt.Sprintf("Payout %s of %s was reversed by %s (%s).", po.PayoutID, money(po.Amount, po.Currency), po.ProviderCode, po.FailureReason)
 		}
+	case walletevents.ApprovalRequested, walletevents.ApprovalAssigned,
+		walletevents.ApprovalStageCompleted, walletevents.ApprovalApproved,
+		walletevents.ApprovalRejected, walletevents.ApprovalExpiringSoon,
+		walletevents.ApprovalExpired, walletevents.ApprovalEscalated,
+		walletevents.ApprovalCancelled, walletevents.ApprovalOverridden,
+		walletevents.ApprovalExecutionStarted, walletevents.ApprovalExecutionSucceeded,
+		walletevents.ApprovalExecutionFailed:
+		var ap walletevents.ApprovalEvent
+		if err := json.Unmarshal(evt.Data, &ap); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		target := ap.InitiatedBy
+		if len(ap.AssigneeIDs) > 0 && (evt.Type == walletevents.ApprovalAssigned || evt.Type == walletevents.ApprovalExpiringSoon) {
+			target = ap.AssigneeIDs[0]
+		}
+		if target == uuid.Nil {
+			target = ap.MerchantID
+		}
+		m.UserID = target
+		switch evt.Type {
+		case walletevents.ApprovalRequested:
+			m.Subject = fmt.Sprintf("Approval request created for %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s (%s) created and awaiting verification in Paynest.", ap.ApprovalRequestID, money(ap.AmountMinor, ap.Currency))
+		case walletevents.ApprovalAssigned:
+			m.Subject = fmt.Sprintf("Action required: approval stage %d (%s)", ap.StageOrder, ap.StageName)
+			m.Body = fmt.Sprintf("You have an approval task %s for %s. Sign in to review.", ap.ApprovalRequestID, ap.OperationType)
+		case walletevents.ApprovalStageCompleted:
+			m.Subject = fmt.Sprintf("Approval stage %d completed", ap.StageOrder)
+			m.Body = fmt.Sprintf("Stage %s completed for approval request %s.", ap.StageName, ap.ApprovalRequestID)
+		case walletevents.ApprovalApproved:
+			m.Subject = fmt.Sprintf("Approval granted for %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s has passed all policy checks and is queued for execution.", ap.ApprovalRequestID)
+		case walletevents.ApprovalRejected:
+			m.Subject = fmt.Sprintf("Approval request rejected: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s was rejected (%s).", ap.ApprovalRequestID, ap.Reason)
+		case walletevents.ApprovalExpiringSoon:
+			m.Subject = fmt.Sprintf("Approval request expiring soon: %s", ap.ApprovalRequestID)
+			m.Body = fmt.Sprintf("Approval request %s for %s will expire shortly unless reviewed.", ap.ApprovalRequestID, ap.OperationType)
+		case walletevents.ApprovalExpired:
+			m.Subject = fmt.Sprintf("Approval request expired: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s expired without execution.", ap.ApprovalRequestID)
+		case walletevents.ApprovalEscalated:
+			m.Subject = fmt.Sprintf("Approval request escalated: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s was escalated to role %s.", ap.ApprovalRequestID, ap.StageName)
+		case walletevents.ApprovalCancelled:
+			m.Subject = fmt.Sprintf("Approval request cancelled: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s was cancelled (%s).", ap.ApprovalRequestID, ap.Reason)
+		case walletevents.ApprovalOverridden:
+			m.Subject = fmt.Sprintf("Administrative override on approval %s", ap.ApprovalRequestID)
+			m.Body = fmt.Sprintf("Authorized administrative override applied to %s (%s).", ap.OperationType, ap.Reason)
+		case walletevents.ApprovalExecutionStarted:
+			m.Subject = fmt.Sprintf("Approved execution started: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Originating service execution started for approval request %s.", ap.ApprovalRequestID)
+		case walletevents.ApprovalExecutionSucceeded:
+			m.Subject = fmt.Sprintf("Approved execution succeeded: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Approval request %s executed cleanly (ref: %s).", ap.ApprovalRequestID, ap.ExecutionRef)
+		case walletevents.ApprovalExecutionFailed:
+			m.Subject = fmt.Sprintf("Approved execution failed: %s", ap.OperationType)
+			m.Body = fmt.Sprintf("Execution for approval request %s did not succeed (%s).", ap.ApprovalRequestID, ap.Reason)
+		}
 	default:
 		return m, false, nil
 	}

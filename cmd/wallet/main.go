@@ -21,6 +21,7 @@ import (
 
 	"github.com/fiston-user/payments/db"
 	walletv1 "github.com/fiston-user/payments/gen/wallet/v1"
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/checkout"
 	"github.com/fiston-user/payments/internal/escrow"
 	"github.com/fiston-user/payments/internal/fx"
@@ -310,6 +311,19 @@ func main() {
 	checkoutSvc.SetEscrowHook(escrowSvc)
 	escrowHandler := escrow.NewHandler(escrowSvc)
 
+	approvalSvc := approval.NewService(approval.Config{
+		WalletStore:   store,
+		Keys:          keys,
+		HMACKey:       []byte(cfg.ApprovalHMACKey),
+		LeaseDuration: cfg.ApprovalLeaseTTL,
+		Logger:        logger,
+	})
+	checkoutSvc.SetApprovalService(approvalSvc)
+	subSvc.SetApprovalService(approvalSvc)
+	escrowSvc.SetApprovalService(approvalSvc)
+	approvalSvc.EnableWalletTransferApprovals(svc)
+	approvalHandler := approval.NewHandler(approvalSvc)
+
 	api := http.NewServeMux()
 	handler.Register(api)
 	assets.Register(api)
@@ -317,6 +331,7 @@ func main() {
 	routingHandler.RegisterAuthenticated(api)
 	subHandler.RegisterAuthenticated(api)
 	escrowHandler.RegisterAuthenticated(api)
+	approvalHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	checkoutHandler.RegisterPublicCheckout(mux)
@@ -403,6 +418,17 @@ func main() {
 			Name:  "escrow-worker",
 			Every: cfg.EscrowWorkerEvery,
 			Run:   escrowSvc.EscrowWorkerJob(logger),
+		},
+		jobs.Job{
+			Name:  "approval-worker",
+			Every: cfg.ApprovalWorkerEvery,
+			Run: func(ctx context.Context) (any, error) {
+				sum, err := approvalSvc.RunWorkerTick(ctx, "leader-approval-worker")
+				if err != nil {
+					logger.WarnContext(ctx, "approval worker tick failed", "err", err)
+				}
+				return sum, err
+			},
 		},
 	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)

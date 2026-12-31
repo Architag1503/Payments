@@ -1,0 +1,87 @@
+groups:
+  - name: paynest_approval_workflow
+    rules:
+      - alert: ApprovalBacklogHigh
+        expr: max(paynest_approval_pending_requests) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High backlog of pending approval requests"
+          description: "{{ $value }} approval requests are currently awaiting maker-checker decisions."
+
+      - alert: LongRunningPendingApprovals
+        expr: max(paynest_approval_oldest_pending_age_seconds) > 86400
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Oldest pending approval request exceeds 24h"
+          description: "An unapproved request has waited {{ $value }}s; verify escalation and expiry configuration."
+
+      - alert: ExpiredApprovalWorkerLeases
+        expr: increase(paynest_approval_lease_recoveries_total[15m]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated expired approval execution worker leases recovered"
+          description: "3+ execution worker leases expired before completion in the last 15m."
+
+      - alert: RepeatedApprovalExecutionFailures
+        expr: |
+          sum by (operation_type) (rate(paynest_approval_executions_total{outcome="failed"}[10m]))
+          /
+          clamp_min(sum by (operation_type) (rate(paynest_approval_executions_total{outcome=~"succeeded|failed|requires_review"}[10m])), 0.01)
+          > 0.25
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High execution failure rate for approved {{ $labels.operation_type }}"
+          description: "Over 25% of approved {{ $labels.operation_type }} executions are failing."
+
+      - alert: UnauthorizedApprovalAttemptsSpike
+        expr: sum(increase(paynest_approval_unauthorized_attempts_total[15m])) >= 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Elevated unauthorized or maker-checker bypass attempts"
+          description: "{{ $value }} blocked approval attempts (maker-checker, revoked user, self-approval, or cross-tenant) in 15m."
+
+      - alert: ApprovalIntegrityValidationMismatch
+        expr: sum(increase(paynest_approval_integrity_failures_total[15m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Approval request cryptographic integrity or payload mismatch detected"
+          description: "SHA-256/HMAC snapshot or live target verification failed prior to financial execution; immediate security audit required."
+
+      - alert: ApprovedRequestsStuckOrNotDispatched
+        expr: max(paynest_approval_stuck_workflows) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Approved execution instructions stuck or awaiting manual review"
+          description: "{{ $value }} approval execution records have remained queued/executing > 5m or are marked REQUIRES_REVIEW."
+
+      - alert: ApprovalWorkerDownOrStalled
+        expr: |
+          (absent(job_runs_total{exported_job="approval-worker"}) and absent(job_runs_total{job="approval-worker"}))
+          or
+          (
+            (
+              sum(increase(job_runs_total{exported_job="approval-worker", status="succeeded"}[5m]))
+              or
+              sum(increase(job_runs_total{job="approval-worker", status="succeeded"}[5m]))
+            ) == 0
+          )
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Approval expiration, escalation, and execution dispatcher stalled"
+          description: "No successful approval-worker sweep completed in the last 5m."

@@ -141,6 +141,21 @@ func New(cfg Config) http.Handler {
 	mux.Handle("GET /v1/escrow/summary", private(reportTimeout, walletProxy))
 	mux.Handle("/v1/admin/escrow/", private(checkoutTimeout, walletProxy))
 
+	// Milestone 7: Enterprise Approval Workflow, Maker-Checker Policies, RBAC & Payment Refunds.
+	mux.Handle("POST /v1/payments/{id}/refund", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/refunds", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-policies", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-policies/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-requests", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/approval-requests/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/approval-delegations", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-delegations/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/merchants/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approvals/", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/admin/approval-requests/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/approval-worker/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/merchants/", private(walletTimeout, walletProxy))
+
 	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
 	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
 

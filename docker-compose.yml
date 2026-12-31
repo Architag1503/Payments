@@ -94,6 +94,7 @@ services:
       - ./deploy/prometheus/alerts-routing.yml:/etc/prometheus/alerts-routing.yml:ro
       - ./deploy/prometheus/alerts-billing.yml:/etc/prometheus/alerts-billing.yml:ro
       - ./deploy/prometheus/alerts-escrow.yml:/etc/prometheus/alerts-escrow.yml:ro
+      - ./deploy/prometheus/alerts-approval.yml:/etc/prometheus/alerts-approval.yml:ro
     ports:
       - "9090:9090"
     # Our services run on the host, outside Docker. Docker Desktop knows
@@ -140,6 +141,9 @@ services:
       WALLET_BILLING_LEASE_TTL: 30s
       WALLET_ESCROW_WORKER_EVERY: 15s
       WALLET_ESCROW_LEASE_TTL: 30s
+      WALLET_APPROVAL_WORKER_EVERY: 10s
+      WALLET_APPROVAL_LEASE_TTL: 30s
+      WALLET_APPROVAL_HMAC_KEY: dev-local-approval-hmac-key-do-not-use-in-prod
     secrets: [auth_public_key, wallet_tls]
     ports: ["8081:8081", "9081:9081", "9091:9091"] # gRPC and internal: mTLS
     depends_on:

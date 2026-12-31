@@ -56,6 +56,8 @@ services:
       WALLET_BILLING_LEASE_TTL: "30s"
       WALLET_ESCROW_WORKER_EVERY: "1m"
       WALLET_ESCROW_LEASE_TTL: "30s"
+      WALLET_APPROVAL_WORKER_EVERY: "15s"
+      WALLET_APPROVAL_LEASE_TTL: "30s"
     resources:
       requests: {cpu: 50m, memory: 32Mi}
       limits: {memory: 256Mi}
