@@ -74,8 +74,8 @@ func (f *FanOut) ConsumeWallet(ctx context.Context, js jetstream.JetStream) (jet
 	}
 	consumer, err := js.CreateOrUpdateConsumer(ctx, walletevents.Stream, jetstream.ConsumerConfig{
 		Durable:        "webhook-wallet",
-		Description:    "turns wallet payment, subscription, and invoice events into webhook deliveries",
-		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>", "wallet.events.subscription.>", "wallet.events.invoice.>", "wallet.events.billing_cycle.>"},
+		Description:    "turns wallet payment, subscription, invoice, escrow, split, and payout events into webhook deliveries",
+		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>", "wallet.events.subscription.>", "wallet.events.invoice.>", "wallet.events.billing_cycle.>", "wallet.events.escrow.>", "wallet.events.split.>", "wallet.events.payout.>"},
 		DeliverPolicy:  jetstream.DeliverNewPolicy,
 		AckPolicy:      jetstream.AckExplicitPolicy,
 		AckWait:        30 * time.Second,
@@ -148,6 +148,24 @@ func (f *FanOut) fanOut(ctx context.Context, data []byte) (int64, error) {
 			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
 		}
 		targetUser = cyc.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.escrow."):
+		var esc walletevents.EscrowEvent
+		if err := json.Unmarshal(evt.Data, &esc); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = esc.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.split."):
+		var sp walletevents.SplitAllocationEvent
+		if err := json.Unmarshal(evt.Data, &sp); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = sp.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.payout."):
+		var po walletevents.PayoutEvent
+		if err := json.Unmarshal(evt.Data, &po); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = po.MerchantID
 	case strings.HasPrefix(evt.Type, "wallet.payment."):
 		var p walletevents.PaymentEvent
 		if err := json.Unmarshal(evt.Data, &p); err != nil {

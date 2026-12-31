@@ -52,6 +52,23 @@ var EventTypes = []string{
 	walletevents.InvoiceVoided,
 	walletevents.BillingCycleCreated,
 	walletevents.BillingCycleCompleted,
+	walletevents.EscrowCreated,
+	walletevents.EscrowFunded,
+	walletevents.EscrowHeld,
+	walletevents.EscrowPartiallyReleased,
+	walletevents.EscrowReleased,
+	walletevents.EscrowRefundInitiated,
+	walletevents.EscrowPartiallyRefunded,
+	walletevents.EscrowRefunded,
+	walletevents.EscrowDisputed,
+	walletevents.EscrowDisputeResolved,
+	walletevents.EscrowCancelled,
+	walletevents.EscrowExpired,
+	walletevents.SplitAllocated,
+	walletevents.PayoutQueued,
+	walletevents.PayoutSucceeded,
+	walletevents.PayoutFailed,
+	walletevents.PayoutReversed,
 }
 
 var (

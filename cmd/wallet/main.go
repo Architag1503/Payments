@@ -22,6 +22,7 @@ import (
 	"github.com/fiston-user/payments/db"
 	walletv1 "github.com/fiston-user/payments/gen/wallet/v1"
 	"github.com/fiston-user/payments/internal/checkout"
+	"github.com/fiston-user/payments/internal/escrow"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/authn"
 	"github.com/fiston-user/payments/internal/platform/config"
@@ -296,12 +297,26 @@ func main() {
 	checkoutSvc.SetSubscriptionHook(subSvc)
 	subHandler := subscription.NewHandler(subSvc)
 
+	escrowSvc := escrow.NewService(escrow.Config{
+		WalletStore:   store,
+		WalletService: svc,
+		Checkout:      checkoutSvc,
+		Providers:     providers,
+		Router:        routingSvc,
+		Keys:          keys,
+		LeaseDuration: cfg.EscrowLeaseTTL,
+		Logger:        logger,
+	})
+	checkoutSvc.SetEscrowHook(escrowSvc)
+	escrowHandler := escrow.NewHandler(escrowSvc)
+
 	api := http.NewServeMux()
 	handler.Register(api)
 	assets.Register(api)
 	checkoutHandler.RegisterAuthenticated(api)
 	routingHandler.RegisterAuthenticated(api)
 	subHandler.RegisterAuthenticated(api)
+	escrowHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	checkoutHandler.RegisterPublicCheckout(mux)
@@ -384,6 +399,11 @@ func main() {
 			Every: cfg.BillingEvery,
 			Run:   subSvc.BillingSchedulerJob(logger),
 		},
+		jobs.Job{
+			Name:  "escrow-worker",
+			Every: cfg.EscrowWorkerEvery,
+			Run:   escrowSvc.EscrowWorkerJob(logger),
+		},
 	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)
 	var leader sync.WaitGroup
@@ -403,7 +423,10 @@ func main() {
 			if err == nil {
 				resp.OK = true
 			} else {
-				resp.Permanent = errors.Is(err, checkout.ErrPaymentNotFound) || errors.Is(err, checkout.ErrAmountMismatch)
+				resp.Permanent = errors.Is(err, checkout.ErrPaymentNotFound) ||
+					errors.Is(err, checkout.ErrAmountMismatch) ||
+					errors.Is(err, escrow.ErrPayoutNotFound) ||
+					errors.Is(err, escrow.ErrRefundNotFound)
 				resp.Error = err.Error()
 			}
 		}

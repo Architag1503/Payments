@@ -1,0 +1,129 @@
+### Milestone 6 — Escrow & Split Payments HTTP Examples
+
+@host = http://localhost:8080
+@token = <MERCHANT_ACCESS_TOKEN>
+@adminToken = <ADMIN_ACCESS_TOKEN>
+
+### 1. Register Wallet & Provider Beneficiaries (tokenized refs only; raw credentials blocked)
+POST {{host}}/v1/beneficiaries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "display_name": "Seller A Wallet",
+  "beneficiary_type": "vendor",
+  "settlement_mode": "wallet",
+  "wallet_id": "11111111-1111-1111-1111-111111111111",
+  "currency": "INR",
+  "kyc_status": "verified"
+}
+
+###
+POST {{host}}/v1/beneficiaries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "display_name": "Partner Bank B (Sandbox)",
+  "beneficiary_type": "partner",
+  "settlement_mode": "provider_payout",
+  "currency": "INR",
+  "provider_code": "sandbox_a",
+  "provider_beneficiary_ref": "ben_token_partner_b",
+  "payout_method": "sandbox_bank_transfer",
+  "kyc_status": "verified"
+}
+
+### 2. Create 50/30/20 Split Configuration
+POST {{host}}/v1/split-configs
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Marketplace 50-30-20 INR",
+  "currency": "INR",
+  "rounding_mode": "floor_with_remainder",
+  "remainder_policy": "first_priority",
+  "rules": [
+    { "beneficiary_id": "<BEN_A_ID>", "allocation_type": "percentage", "percentage_bps": 5000, "priority": 1 },
+    { "beneficiary_id": "<BEN_B_ID>", "allocation_type": "percentage", "percentage_bps": 3000, "priority": 2 },
+    { "beneficiary_id": "<BEN_MERCH_ID>", "allocation_type": "remainder", "priority": 3 }
+  ]
+}
+
+### 3. Preview Deterministic Split Calculation (INR 10,000.00 = 1000000 paise)
+POST {{host}}/v1/split-configs/<SPLIT_CONFIG_ID>/preview
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "gross_amount": 1000000
+}
+
+### 4. Create Escrow Arrangement (INR 10,000.00)
+POST {{host}}/v1/escrows
+Authorization: Bearer {{token}}
+Idempotency-Key: esc-create-1001
+Content-Type: application/json
+
+{
+  "expected_amount": 1000000,
+  "currency": "INR",
+  "customer_id": "<CUSTOMER_ID>",
+  "payer_wallet_id": "<CUSTOMER_WALLET_ID>",
+  "split_config_id": "<SPLIT_CONFIG_ID>",
+  "title": "Invoice #1001 Escrow",
+  "funding_mode": "internal_ledger_hold",
+  "auto_hold": true
+}
+
+### 5. Pay Escrow Using Customer Paynest Wallet
+POST {{host}}/v1/escrows/<ESCROW_ID>/pay
+Authorization: Bearer <CUSTOMER_ACCESS_TOKEN>
+Idempotency-Key: esc-pay-1001
+Content-Type: application/json
+
+{
+  "payment_method": "paynest_wallet",
+  "customer_id": "<CUSTOMER_ID>",
+  "payer_wallet_id": "<CUSTOMER_WALLET_ID>"
+}
+
+### 6. Partial Release INR 4,000.00
+POST {{host}}/v1/escrows/<ESCROW_ID>/release
+Authorization: Bearer {{token}}
+Idempotency-Key: esc-rel-1001-a
+Content-Type: application/json
+
+{
+  "amount": 400000,
+  "reason": "Phase 1 delivery verified",
+  "dispatch_payouts": true
+}
+
+### 7. Refund Remaining Held INR 6,000.00
+POST {{host}}/v1/escrows/<ESCROW_ID>/refund
+Authorization: Bearer {{token}}
+Idempotency-Key: esc-ref-1001
+Content-Type: application/json
+
+{
+  "full": true,
+  "reason": "Phase 2 cancelled by mutual consent"
+}
+
+### 8. Inspect Escrow History, Releases, Refunds & Wallet Balance Breakdown
+GET {{host}}/v1/escrows/<ESCROW_ID>
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/v1/wallets/<CUSTOMER_WALLET_ID>/escrow-balance
+Authorization: Bearer <CUSTOMER_ACCESS_TOKEN>
+
+### 9. Ops: Run Double-Entry Reconciliation & Worker Recovery Sweep
+POST {{host}}/v1/admin/escrow/reconcile
+Authorization: Bearer {{adminToken}}
+
+###
+POST {{host}}/v1/admin/escrow/worker-tick
+Authorization: Bearer {{adminToken}}

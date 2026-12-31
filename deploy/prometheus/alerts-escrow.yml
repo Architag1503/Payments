@@ -1,0 +1,87 @@
+groups:
+  - name: paynest_escrow_and_payouts
+    rules:
+      - alert: LongRunningPendingPayouts
+        expr: max(paynest_payout_oldest_pending_age_seconds) > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pending beneficiary payouts exceed 10 minutes age"
+          description: "Oldest non-settled provider payout has been pending for {{ $value }}s; inspect provider connectivity and escrow-worker."
+
+      - alert: ExpiredPayoutWorkerLeases
+        expr: increase(paynest_payout_lease_recoveries_total[15m]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated expired payout worker leases recovered"
+          description: "3+ payout worker leases expired before completion in the last 15m."
+
+      - alert: EscrowReconciliationMismatches
+        expr: (reconciliation_discrepancies > 0) or (increase(paynest_escrow_reconciliation_mismatches_total[15m]) > 0)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Double-entry escrow/wallet reconciliation mismatch detected"
+          description: "Reconciliation detected discrepancies in escrow clearing, holds, refund liability, or beneficiary payable balances."
+
+      - alert: EscrowLedgerInvariantViolations
+        expr: increase(paynest_escrow_ledger_invariant_failures_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Escrow double-entry ledger invariant violation"
+          description: "Immediate manual financial audit required: ledger invariant check {{ $labels.check }} failed."
+
+      - alert: StuckEscrowWorkflows
+        expr: max(paynest_escrow_oldest_open_age_seconds) > 604800
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Open held escrow workflow exceeds 7 days age"
+          description: "Oldest held/pending escrow has remained open for {{ $value }}s; verify release, expiry, or dispute workflow."
+
+      - alert: EscrowWorkerDownOrStalled
+        expr: |
+          (absent(job_runs_total{exported_job="escrow-worker"}) and absent(job_runs_total{job="escrow-worker"}))
+          or
+          (
+            (
+              sum(increase(job_runs_total{exported_job="escrow-worker", status="succeeded"}[10m]))
+              or
+              sum(increase(job_runs_total{job="escrow-worker", status="succeeded"}[10m]))
+            ) == 0
+          )
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Escrow recovery & expiration worker has not succeeded recently"
+          description: "No successful escrow-worker sweep completed in the last 10m."
+
+      - alert: RepeatedPayoutProviderFailures
+        expr: |
+          sum by (provider) (rate(paynest_payouts_total{status="FAILED"}[10m]))
+          /
+          clamp_min(sum by (provider) (rate(paynest_payouts_total{status=~"SUCCEEDED|FAILED"}[10m])), 0.01)
+          > 0.25
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High beneficiary payout failure rate on {{ $labels.provider }}"
+          description: "Over 25% of payout executions on provider {{ $labels.provider }} are failing."
+
+      - alert: UnknownPayoutOutcomesSpike
+        expr: increase(paynest_payout_unknown_outcomes_total[15m]) >= 2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Elevated unknown payout outcomes from {{ $labels.provider }}"
+          description: "{{ $value }} payout requests hit ambiguous timeouts in 15m; status verification before retry is active."

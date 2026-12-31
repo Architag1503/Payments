@@ -85,6 +85,14 @@ type SubscriptionPaymentHook interface {
 	OnSubscriptionPaymentFailed(ctx context.Context, tx pgx.Tx, p walletdb.Payment) error
 }
 
+// EscrowPaymentHook bridges Checkout / Hosted Payment Link settlements and provider
+// webhook events into the Escrow & Split Payments domain atomically without duplicating orchestration.
+type EscrowPaymentHook interface {
+	OnEscrowPaymentSettled(ctx context.Context, tx pgx.Tx, p walletdb.Payment, fundingTxID uuid.UUID, holdTxID *uuid.UUID) error
+	OnEscrowPaymentFailed(ctx context.Context, tx pgx.Tx, p walletdb.Payment) error
+	HandleProviderWebhook(ctx context.Context, evt provider.WebhookEvent) error
+}
+
 // Service owns Payment Links, Checkout Sessions, and Payment execution/reconciliation.
 type Service struct {
 	store        *wallet.Store
@@ -95,6 +103,7 @@ type Service struct {
 	assets       *wallet.AssetService
 	auth         WalletAuthenticator
 	subHook      SubscriptionPaymentHook
+	escrowHook   EscrowPaymentHook
 	baseURL      string
 	sessionTTL   time.Duration
 	staleTimeout time.Duration
@@ -106,6 +115,11 @@ type Service struct {
 // SetSubscriptionHook registers an optional atomic callback handler for recurring subscription payments.
 func (s *Service) SetSubscriptionHook(hook SubscriptionPaymentHook) {
 	s.subHook = hook
+}
+
+// SetEscrowHook registers an optional atomic callback handler for escrow-funded checkout payments & webhooks.
+func (s *Service) SetEscrowHook(hook EscrowPaymentHook) {
+	s.escrowHook = hook
 }
 
 // NewService constructs a checkout Service.
@@ -1061,15 +1075,40 @@ func (s *Service) settleWalletPaymentTx(
 		return Payment{}, err
 	}
 
-	ledgerTx, err := s.wallet.WithTx(tx).SettleWalletCheckout(
-		ctx,
-		customerID,
-		payerWallet,
-		link.MerchantWalletID,
-		pRow.ID,
-		sess.Amount,
-		sess.Currency,
-	)
+	var escRow walletdb.EscrowArrangement
+	var isEscrow bool
+	if pRow.EscrowID != nil || (pRow.PaymentLinkID != nil && s.escrowHook != nil) {
+		var escErr error
+		escRow, isEscrow, escErr = resolveTargetEscrowTx(ctx, tx, q, &pRow)
+		if escErr != nil {
+			return Payment{}, escErr
+		}
+	}
+
+	var ledgerTx wallet.Transaction
+	var holdTx *wallet.Transaction
+	if isEscrow {
+		ledgerTx, holdTx, err = s.wallet.WithTx(tx).SettleEscrowFundingFromWallet(
+			ctx,
+			customerID,
+			payerWallet,
+			escRow.ID,
+			pRow.ID,
+			sess.Amount,
+			sess.Currency,
+			escRow.AutoHold,
+		)
+	} else {
+		ledgerTx, err = s.wallet.WithTx(tx).SettleWalletCheckout(
+			ctx,
+			customerID,
+			payerWallet,
+			link.MerchantWalletID,
+			pRow.ID,
+			sess.Amount,
+			sess.Currency,
+		)
+	}
 	if err != nil {
 		metricPaymentDuration.WithLabelValues(MethodPaynestWallet, string(StateFailed)).Observe(time.Since(start).Seconds())
 		return Payment{}, err
@@ -1082,6 +1121,16 @@ func (s *Service) settleWalletPaymentTx(
 	})
 	if err != nil {
 		return Payment{}, fmt.Errorf("settle payment row: %w", err)
+	}
+	if isEscrow && s.escrowHook != nil {
+		var holdTxID *uuid.UUID
+		if holdTx != nil && holdTx.ID != uuid.Nil {
+			hid := holdTx.ID
+			holdTxID = &hid
+		}
+		if err := s.escrowHook.OnEscrowPaymentSettled(ctx, tx, settledRow, txID, holdTxID); err != nil {
+			return Payment{}, err
+		}
 	}
 	if _, err := q.CompleteCheckoutSession(ctx, sess.ID); err != nil {
 		return Payment{}, err
@@ -1479,6 +1528,12 @@ func (s *Service) VerifyPayment(ctx context.Context, paymentID uuid.UUID, scenar
 // HandleProviderEvent applies a verified inbound provider webhook callback idempotently
 // and atomically within the wallet ledger transaction, preserving terminal state immutability.
 func (s *Service) HandleProviderEvent(ctx context.Context, evt provider.WebhookEvent) error {
+	if evt.ObjectType == "payout" || evt.ObjectType == "refund" {
+		if s.escrowHook != nil {
+			return s.escrowHook.HandleProviderWebhook(ctx, evt)
+		}
+		return nil
+	}
 	return s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		locked, err := q.LockPaymentByProviderRef(ctx, walletdb.LockPaymentByProviderRefParams{
 			Provider:          evt.Provider,
@@ -1557,7 +1612,26 @@ func (s *Service) settleProviderPaymentTx(
 		}
 	}
 
-	ledgerTx, err := s.wallet.WithTx(tx).SettleProviderCheckout(ctx, locked.MerchantWalletID, locked.ID, locked.Provider, locked.Amount, locked.Currency)
+	var escRow walletdb.EscrowArrangement
+	var isEscrow bool
+	if locked.EscrowID != nil || (locked.PaymentLinkID != nil && s.escrowHook != nil) {
+		var escErr error
+		escRow, isEscrow, escErr = resolveTargetEscrowTx(ctx, tx, q, &locked)
+		if escErr != nil {
+			return walletdb.Payment{}, escErr
+		}
+	}
+
+	var ledgerTx wallet.Transaction
+	var holdTx *wallet.Transaction
+	var err error
+	if isEscrow {
+		ledgerTx, holdTx, err = s.wallet.WithTx(tx).SettleEscrowFundingFromProvider(
+			ctx, escRow.ID, locked.ID, locked.Provider, locked.Amount, locked.Currency, escRow.AutoHold,
+		)
+	} else {
+		ledgerTx, err = s.wallet.WithTx(tx).SettleProviderCheckout(ctx, locked.MerchantWalletID, locked.ID, locked.Provider, locked.Amount, locked.Currency)
+	}
 	if err != nil {
 		return walletdb.Payment{}, err
 	}
@@ -1581,12 +1655,26 @@ func (s *Service) settleProviderPaymentTx(
 			}
 		}
 	}
+	if isEscrow && s.escrowHook != nil {
+		var holdTxID *uuid.UUID
+		if holdTx != nil && holdTx.ID != uuid.Nil {
+			hid := holdTx.ID
+			holdTxID = &hid
+		}
+		if err := s.escrowHook.OnEscrowPaymentSettled(ctx, tx, settled, txID, holdTxID); err != nil {
+			return walletdb.Payment{}, err
+		}
+	}
 	if settled.BillingCycleID != nil && s.subHook != nil {
 		if err := s.subHook.OnSubscriptionPaymentSettled(ctx, tx, settled); err != nil {
 			return walletdb.Payment{}, err
 		}
 	}
-	if err := s.appendStateEvent(ctx, q, settled.ID, locked.Status, string(StateSucceeded), actorType, actorID, "settled into merchant wallet ledger"); err != nil {
+	settleDesc := "settled into merchant wallet ledger"
+	if isEscrow {
+		settleDesc = "settled into escrow ledger clearing/hold"
+	}
+	if err := s.appendStateEvent(ctx, q, settled.ID, locked.Status, string(StateSucceeded), actorType, actorID, settleDesc); err != nil {
 		return walletdb.Payment{}, err
 	}
 	if err := s.enqueuePaymentEvent(ctx, q, walletevents.PaymentSucceeded, settled); err != nil {
@@ -1623,6 +1711,13 @@ func (s *Service) failPaymentTx(
 	if failed.BillingCycleID != nil && s.subHook != nil {
 		if err := s.subHook.OnSubscriptionPaymentFailed(ctx, tx, failed); err != nil {
 			return walletdb.Payment{}, err
+		}
+	}
+	if s.escrowHook != nil {
+		if _, isEsc, escErr := resolveTargetEscrowTx(ctx, tx, q, &failed); escErr == nil && isEsc {
+			if err := s.escrowHook.OnEscrowPaymentFailed(ctx, tx, failed); err != nil {
+				return walletdb.Payment{}, err
+			}
 		}
 	}
 	if err := s.appendStateEvent(ctx, q, failed.ID, locked.Status, string(StateFailed), actorType, actorID, reason); err != nil {
@@ -1802,6 +1897,41 @@ func (s *Service) enqueuePaymentEvent(ctx context.Context, q *walletdb.Queries, 
 	})
 }
 
+func resolveTargetEscrowTx(ctx context.Context, tx pgx.Tx, q *walletdb.Queries, p *walletdb.Payment) (walletdb.EscrowArrangement, bool, error) {
+	if p.EscrowID != nil {
+		e, err := q.LockEscrowByID(ctx, *p.EscrowID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return walletdb.EscrowArrangement{}, false, nil
+		}
+		if err != nil {
+			return walletdb.EscrowArrangement{}, false, err
+		}
+		return e, true, nil
+	}
+	if p.PaymentLinkID != nil {
+		e, err := q.GetEscrowByPaymentLinkID(ctx, p.PaymentLinkID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return walletdb.EscrowArrangement{}, false, nil
+		}
+		if err != nil {
+			return walletdb.EscrowArrangement{}, false, err
+		}
+		locked, err := q.LockEscrowByID(ctx, e.ID)
+		if err != nil {
+			return walletdb.EscrowArrangement{}, false, err
+		}
+		if locked.FundedAmount == 0 && (locked.Status == "CREATED" || locked.Status == "AWAITING_PAYMENT") {
+			if _, err := tx.Exec(ctx, `UPDATE payments SET escrow_id = $2 WHERE id = $1 AND escrow_id IS NULL`, p.ID, locked.ID); err != nil {
+				return walletdb.EscrowArrangement{}, false, err
+			}
+			eid := locked.ID
+			p.EscrowID = &eid
+			return locked, true, nil
+		}
+	}
+	return walletdb.EscrowArrangement{}, false, nil
+}
+
 func (s *Service) lookupPaymentBySessionAndKey(ctx context.Context, sessionID uuid.UUID, key string) (Payment, error) {
 	var row walletdb.Payment
 	err := s.store.Pool().QueryRow(ctx, `
@@ -1809,7 +1939,7 @@ func (s *Service) lookupPaymentBySessionAndKey(ctx context.Context, sessionID uu
 		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
 		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
 		       status, failure_code, failure_reason, idempotency_key, trace_context,
-		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, escrow_id
 		FROM payments
 		WHERE checkout_session_id = $1 AND idempotency_key = $2
 		ORDER BY created_at DESC LIMIT 1`,
@@ -1819,7 +1949,7 @@ func (s *Service) lookupPaymentBySessionAndKey(ctx context.Context, sessionID uu
 		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
 		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
 		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
-		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount, &row.EscrowID,
 	)
 	if err != nil {
 		return Payment{}, err
@@ -1835,7 +1965,7 @@ func (s *Service) GetPaymentByProviderRef(ctx context.Context, providerName, ref
 		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
 		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
 		       status, failure_code, failure_reason, idempotency_key, trace_context,
-		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, escrow_id
 		FROM payments
 		WHERE provider = $1 AND provider_reference = $2`,
 		providerName, ref,
@@ -1844,7 +1974,7 @@ func (s *Service) GetPaymentByProviderRef(ctx context.Context, providerName, ref
 		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
 		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
 		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
-		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount, &row.EscrowID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Payment{}, ErrPaymentNotFound
@@ -1864,7 +1994,7 @@ func (s *Service) GetPaymentByAnyProviderRef(ctx context.Context, ref string) (P
 		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
 		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
 		       status, failure_code, failure_reason, idempotency_key, trace_context,
-		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, escrow_id
 		FROM payments
 		WHERE provider_reference = $1
 		ORDER BY created_at DESC LIMIT 1`,
@@ -1874,7 +2004,7 @@ func (s *Service) GetPaymentByAnyProviderRef(ctx context.Context, ref string) (P
 		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
 		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
 		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
-		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount, &row.EscrowID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Payment{}, ErrPaymentNotFound
@@ -1904,7 +2034,7 @@ func lockAmbiguousProcessingPaymentTx(ctx context.Context, tx pgx.Tx, paymentID 
 		       customer_id, payer_wallet_id, amount, currency, payment_method, provider,
 		       provider_reference, provider_action_url, internal_transaction_id, receipt_asset_id,
 		       status, failure_code, failure_reason, idempotency_key, trace_context,
-		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count
+		       created_at, updated_at, settled_at, region, routing_decision_id, attempt_count, escrow_id
 		FROM payments
 		WHERE id = $1 AND provider = $2 AND status = 'PROCESSING' AND provider_reference = ''
 		FOR UPDATE`,
@@ -1914,7 +2044,7 @@ func lockAmbiguousProcessingPaymentTx(ctx context.Context, tx pgx.Tx, paymentID 
 		&row.CustomerID, &row.PayerWalletID, &row.Amount, &row.Currency, &row.PaymentMethod, &row.Provider,
 		&row.ProviderReference, &row.ProviderActionUrl, &row.InternalTransactionID, &row.ReceiptAssetID,
 		&row.Status, &row.FailureCode, &row.FailureReason, &row.IdempotencyKey, &row.TraceContext,
-		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount,
+		&row.CreatedAt, &row.UpdatedAt, &row.SettledAt, &row.Region, &row.RoutingDecisionID, &row.AttemptCount, &row.EscrowID,
 	)
 	return row, err
 }

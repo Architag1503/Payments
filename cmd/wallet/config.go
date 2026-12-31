@@ -48,6 +48,8 @@ type Config struct {
 	RoutingWindowLabel           string
 	BillingEvery                 time.Duration
 	BillingLeaseTTL              time.Duration
+	EscrowWorkerEvery            time.Duration
+	EscrowLeaseTTL               time.Duration
 	AuthURL                      string
 	CheckoutCSRFKey              string
 }
@@ -97,6 +99,8 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		RoutingWindowLabel:    env.OneOf("WALLET_ROUTING_WINDOW", "15m", "5m", "15m", "1h"),
 		BillingEvery:          env.Duration("WALLET_BILLING_SCHEDULER_EVERY", time.Minute),
 		BillingLeaseTTL:       env.Duration("WALLET_BILLING_LEASE_TTL", 30*time.Second),
+		EscrowWorkerEvery:     env.Duration("WALLET_ESCROW_WORKER_EVERY", time.Minute),
+		EscrowLeaseTTL:        env.Duration("WALLET_ESCROW_LEASE_TTL", 30*time.Second),
 		AuthURL:               env.String("WALLET_AUTH_URL", ""),
 		CheckoutCSRFKey:       env.String("WALLET_CHECKOUT_CSRF_KEY", ""),
 		Storage: storage.Config{
@@ -156,6 +160,12 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 	}
 	if c.BillingLeaseTTL < 5*time.Second {
 		env.Invalid("WALLET_BILLING_LEASE_TTL", "must be at least 5s")
+	}
+	if c.EscrowWorkerEvery < 5*time.Second {
+		env.Invalid("WALLET_ESCROW_WORKER_EVERY", "must be at least 5s")
+	}
+	if c.EscrowLeaseTTL < 5*time.Second {
+		env.Invalid("WALLET_ESCROW_LEASE_TTL", "must be at least 5s")
 	}
 	return c, env.Err()
 }

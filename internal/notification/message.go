@@ -157,6 +157,59 @@ func compose(evt events.Event) (Message, bool, error) {
 			m.Subject = fmt.Sprintf("Payment failed for invoice %s", inv.InvoiceNumber)
 			m.Body = fmt.Sprintf("Collection failed on invoice %s (%s): %s", inv.InvoiceNumber, inv.FailureCode, inv.FailureReason)
 		}
+	case walletevents.EscrowFunded, walletevents.EscrowHeld,
+		walletevents.EscrowPartiallyReleased, walletevents.EscrowReleased,
+		walletevents.EscrowPartiallyRefunded, walletevents.EscrowRefunded,
+		walletevents.EscrowDisputed, walletevents.EscrowDisputeResolved,
+		walletevents.EscrowExpired, walletevents.EscrowCancelled:
+		var esc walletevents.EscrowEvent
+		if err := json.Unmarshal(evt.Data, &esc); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		m.UserID = esc.MerchantID
+		switch evt.Type {
+		case walletevents.EscrowFunded:
+			m.Subject = "Escrow funded: " + money(esc.Amount, esc.Currency)
+			m.Body = "Escrow " + esc.EscrowID.String() + " received funding of " + money(esc.Amount, esc.Currency) + "."
+		case walletevents.EscrowHeld:
+			m.Subject = "Escrow funds held: " + money(esc.Amount, esc.Currency)
+			m.Body = "Escrow " + esc.EscrowID.String() + " now holds " + money(esc.RemainingHeld, esc.Currency) + "."
+		case walletevents.EscrowPartiallyReleased:
+			m.Subject = "Escrow partially released: " + money(esc.Amount, esc.Currency)
+			m.Body = fmt.Sprintf("Escrow %s released %s (%s remaining).", esc.EscrowID, money(esc.Amount, esc.Currency), money(esc.RemainingHeld, esc.Currency))
+		case walletevents.EscrowReleased:
+			m.Subject = "Escrow released: " + money(esc.Amount, esc.Currency)
+			m.Body = "Escrow " + esc.EscrowID.String() + " has released all eligible funds."
+		case walletevents.EscrowPartiallyRefunded, walletevents.EscrowRefunded:
+			m.Subject = "Escrow refunded: " + money(esc.Amount, esc.Currency)
+			m.Body = fmt.Sprintf("Escrow %s refunded %s (reason: %s).", esc.EscrowID, money(esc.Amount, esc.Currency), esc.Reason)
+		case walletevents.EscrowDisputed:
+			m.Subject = "Escrow disputed: " + esc.EscrowID.String()
+			m.Body = fmt.Sprintf("Escrow %s entered dispute restriction (%s remaining held). Reason: %s", esc.EscrowID, money(esc.RemainingHeld, esc.Currency), esc.Reason)
+		case walletevents.EscrowDisputeResolved:
+			m.Subject = "Escrow dispute resolved: " + esc.EscrowID.String()
+			m.Body = fmt.Sprintf("Dispute resolved on escrow %s (%s).", esc.EscrowID, esc.Status)
+		case walletevents.EscrowExpired, walletevents.EscrowCancelled:
+			m.Subject = fmt.Sprintf("Escrow %s (%s)", esc.EscrowID, esc.Status)
+			m.Body = fmt.Sprintf("Escrow %s ended with status %s.", esc.EscrowID, esc.Status)
+		}
+	case walletevents.PayoutSucceeded, walletevents.PayoutFailed, walletevents.PayoutReversed:
+		var po walletevents.PayoutEvent
+		if err := json.Unmarshal(evt.Data, &po); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		m.UserID = po.MerchantID
+		switch evt.Type {
+		case walletevents.PayoutSucceeded:
+			m.Subject = "Beneficiary payout succeeded: " + money(po.Amount, po.Currency)
+			m.Body = fmt.Sprintf("Payout %s of %s settled via %s (%s).", po.PayoutID, money(po.Amount, po.Currency), po.ProviderCode, po.ProviderPayoutRef)
+		case walletevents.PayoutFailed:
+			m.Subject = "Beneficiary payout failed: " + money(po.Amount, po.Currency)
+			m.Body = fmt.Sprintf("Payout %s failed (%s): %s", po.PayoutID, po.FailureCode, po.FailureReason)
+		case walletevents.PayoutReversed:
+			m.Subject = "Beneficiary payout reversed: " + money(po.Amount, po.Currency)
+			m.Body = fmt.Sprintf("Payout %s of %s was reversed by %s (%s).", po.PayoutID, money(po.Amount, po.Currency), po.ProviderCode, po.FailureReason)
+		}
 	default:
 		return m, false, nil
 	}

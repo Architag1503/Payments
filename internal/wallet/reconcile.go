@@ -54,19 +54,28 @@ var checks = []struct{ name, query string }{
 	// Events leave within five minutes: in seconds, the oldest one waiting.
 	{"outbox_lag", `SELECT 'outbox', '', 300, extract(epoch FROM now() - min(created_at))::bigint
 		FROM outbox WHERE published_at IS NULL HAVING min(created_at) < now() - interval '5 minutes'`},
-	// Every SUCCEEDED checkout payment matches its ledger settlement credit exactly.
+	// Every SUCCEEDED checkout payment matches its ledger settlement credit exactly
+	// (merchant_wallet_id for standard checkout/subscriptions; escrow_clearing for escrow payments).
 	{"payment_ledger_mismatch", `SELECT p.id::text, p.currency, p.amount,
 		coalesce((SELECT sum(e.amount) FROM entries e
+			JOIN accounts a ON a.id = e.account_id
 			WHERE e.transaction_id = p.internal_transaction_id
-			  AND e.account_id = p.merchant_wallet_id
-			  AND e.direction = 'credit'), 0)::bigint
+			  AND e.direction = 'credit'
+			  AND (
+				(p.escrow_id IS NULL AND e.account_id = p.merchant_wallet_id)
+				OR (p.escrow_id IS NOT NULL AND a.kind = 'system' AND a.name = 'escrow_clearing')
+			  )), 0)::bigint
 		FROM payments p
 		WHERE p.status = 'SUCCEEDED' AND (
 			p.internal_transaction_id IS NULL OR
 			coalesce((SELECT sum(e.amount) FROM entries e
+				JOIN accounts a ON a.id = e.account_id
 				WHERE e.transaction_id = p.internal_transaction_id
-				  AND e.account_id = p.merchant_wallet_id
-				  AND e.direction = 'credit'), 0) <> p.amount
+				  AND e.direction = 'credit'
+				  AND (
+					(p.escrow_id IS NULL AND e.account_id = p.merchant_wallet_id)
+					OR (p.escrow_id IS NOT NULL AND a.kind = 'system' AND a.name = 'escrow_clearing')
+				  )), 0) <> p.amount
 		)`},
 	// Non-SUCCEEDED payments never point to a ledger settlement transaction.
 	{"payment_non_succeeded_settled", `SELECT p.id::text, p.currency, 0, 1
@@ -77,6 +86,69 @@ var checks = []struct{ name, query string }{
 		extract(epoch FROM now() - p.updated_at)::bigint
 		FROM payments p
 		WHERE p.status = 'PROCESSING' AND p.updated_at < now() - interval '15 minutes'`},
+	// Milestone 6: escrow_clearing matches funded-but-unheld escrow balances across all states (including DISPUTED / REFUND_PENDING).
+	{"escrow_clearing_balance", `SELECT b.account_id::text, b.currency, coalesce(e.clearing, 0)::bigint, b.balance
+		FROM account_balances b JOIN accounts a ON a.id = b.account_id
+		LEFT JOIN (
+			SELECT currency,
+			       sum(CASE WHEN held_amount = 0 THEN funded_amount - released_amount - refunded_amount - pending_release_amount - pending_refund_amount ELSE 0 END) AS clearing
+			FROM escrow_arrangements
+			GROUP BY currency
+		) e ON e.currency = b.currency
+		WHERE a.kind = 'system' AND a.name = 'escrow_clearing' AND b.balance <> coalesce(e.clearing, 0)`},
+	// Milestone 6: escrow_holds ledger account matches remaining open escrow_holds rows.
+	{"escrow_holds_balance", `SELECT b.account_id::text, b.currency, coalesce(h.held, 0)::bigint, b.balance
+		FROM account_balances b JOIN accounts a ON a.id = b.account_id
+		LEFT JOIN (
+			SELECT currency, sum(remaining_amount) AS held
+			FROM escrow_holds WHERE remaining_amount > 0
+			GROUP BY currency
+		) h ON h.currency = b.currency
+		WHERE a.kind = 'system' AND a.name = 'escrow_holds' AND b.balance <> coalesce(h.held, 0)`},
+	// Milestone 6: refund_liability matches pending/unknown external escrow refunds.
+	{"refund_liability_balance", `SELECT b.account_id::text, b.currency, coalesce(r.pending, 0)::bigint, b.balance
+		FROM account_balances b JOIN accounts a ON a.id = b.account_id
+		LEFT JOIN (
+			SELECT currency, sum(amount) AS pending
+			FROM escrow_refunds
+			WHERE destination_type = 'provider_refund'
+			  AND status IN ('PENDING', 'PROCESSING', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+			GROUP BY currency
+		) r ON r.currency = b.currency
+		WHERE a.kind = 'system' AND a.name = 'refund_liability' AND b.balance <> coalesce(r.pending, 0)`},
+	// Milestone 6: beneficiary_payable matches unsettled/reversed external payout instructions.
+	{"beneficiary_payable_balance", `SELECT b.account_id::text, b.currency, coalesce(p.payable, 0)::bigint, b.balance
+		FROM account_balances b JOIN accounts a ON a.id = b.account_id
+		LEFT JOIN (
+			SELECT currency, sum(amount) AS payable
+			FROM payout_instructions
+			WHERE settlement_mode = 'provider_payout'
+			  AND status IN ('NOT_STARTED', 'QUEUED', 'PROCESSING', 'PENDING', 'FAILED', 'UNKNOWN', 'REQUIRES_RECONCILIATION', 'REVERSED')
+			GROUP BY currency
+		) p ON p.currency = b.currency
+		WHERE a.kind = 'system' AND a.name = 'beneficiary_payable' AND b.balance <> coalesce(p.payable, 0)`},
+	// Milestone 6: escrow balance conservation check.
+	{"escrow_conservation_invariant", `SELECT id::text, currency, funded_amount,
+		(released_amount + refunded_amount + pending_release_amount + pending_refund_amount)::bigint
+		FROM escrow_arrangements
+		WHERE released_amount + refunded_amount + pending_release_amount + pending_refund_amount > funded_amount`},
+	// Milestone 6: split allocation total equals release distributable amount.
+	{"split_allocation_release_mismatch", `SELECT r.id::text, r.currency, r.distributable_amount,
+		coalesce((SELECT sum(sa.amount) FROM split_allocations sa
+			WHERE sa.escrow_release_id = r.id AND sa.settlement_mode <> 'platform_fee'), 0)::bigint
+		FROM escrow_releases r
+		WHERE r.status = 'SUCCEEDED' AND EXISTS (
+			SELECT 1 FROM split_allocations sa WHERE sa.escrow_release_id = r.id
+		) AND r.distributable_amount <> coalesce((
+			SELECT sum(sa.amount) FROM split_allocations sa
+			WHERE sa.escrow_release_id = r.id AND sa.settlement_mode <> 'platform_fee'
+		), 0)`},
+	// Milestone 6: payouts stuck in PROCESSING / UNKNOWN / REQUIRES_RECONCILIATION beyond 15m.
+	{"stale_unknown_payout", `SELECT p.id::text, p.currency, 900,
+		extract(epoch FROM now() - p.updated_at)::bigint
+		FROM payout_instructions p
+		WHERE p.status IN ('PROCESSING', 'UNKNOWN', 'REQUIRES_RECONCILIATION')
+		  AND p.updated_at < now() - interval '15 minutes'`},
 }
 
 // snapshot is a read-only transaction that sees the database as it was when
