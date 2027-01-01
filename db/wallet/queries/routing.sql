@@ -7,6 +7,10 @@ INSERT INTO providers (
     supports_authorization, supports_delayed_capture, supports_partial_capture,
     supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries,
     supports_payouts, supports_payout_status_lookup, supports_payout_reversal,
+    supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup,
+    supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates,
+    supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info,
+    supports_dispute_reconciliation, allows_late_evidence_submission,
     capacity_per_minute, restrictions, circuit_config
 )
 VALUES (
@@ -17,7 +21,11 @@ VALUES (
     $15, $16, $17,
     $18, $19, $20,
     $21, $22, $23,
-    $24, $25, $26
+    $24, $25, $26,
+    $27, $28, $29,
+    $30, $31, $32,
+    $33, $34,
+    $35, $36, $37
 )
 ON CONFLICT (provider_code) DO NOTHING
 RETURNING *;
@@ -64,6 +72,17 @@ SET display_name = COALESCE(NULLIF(@display_name::text, ''), display_name),
     supports_payouts = @supports_payouts,
     supports_payout_status_lookup = @supports_payout_status_lookup,
     supports_payout_reversal = @supports_payout_reversal,
+    supports_dispute_notifications = @supports_dispute_notifications,
+    supports_dispute_retrieval = @supports_dispute_retrieval,
+    supports_dispute_status_lookup = @supports_dispute_status_lookup,
+    supports_evidence_submission = @supports_evidence_submission,
+    supports_evidence_file_uploads = @supports_evidence_file_uploads,
+    supports_evidence_submission_updates = @supports_evidence_submission_updates,
+    supports_dispute_withdrawal = @supports_dispute_withdrawal,
+    supports_dispute_outcome_events = @supports_dispute_outcome_events,
+    supports_dispute_fee_info = @supports_dispute_fee_info,
+    supports_dispute_reconciliation = @supports_dispute_reconciliation,
+    allows_late_evidence_submission = @allows_late_evidence_submission,
     capacity_per_minute = @capacity_per_minute,
     restrictions = @restrictions,
     capability_version = capability_version + 1,

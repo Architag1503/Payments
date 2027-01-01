@@ -120,10 +120,21 @@ func (s *Service) SyncFromRegistryAndDB(ctx context.Context) error {
 			SupportsRecurring:            row.SupportsRecurring,
 			SupportsSplitSettlement:      row.SupportsSplitSettlement,
 			SupportsManagedBeneficiaries: row.SupportsManagedBeneficiaries,
-			SupportsPayouts:              row.SupportsPayouts,
-			SupportsPayoutStatusLookup:   row.SupportsPayoutStatusLookup,
-			SupportsPayoutReversal:       row.SupportsPayoutReversal,
-			Restrictions:                 restr,
+			SupportsPayouts:                   row.SupportsPayouts,
+			SupportsPayoutStatusLookup:        row.SupportsPayoutStatusLookup,
+			SupportsPayoutReversal:            row.SupportsPayoutReversal,
+			SupportsDisputeNotifications:      row.SupportsDisputeNotifications,
+			SupportsDisputeRetrieval:          row.SupportsDisputeRetrieval,
+			SupportsDisputeStatusLookup:       row.SupportsDisputeStatusLookup,
+			SupportsEvidenceSubmission:        row.SupportsEvidenceSubmission,
+			SupportsEvidenceFileUploads:       row.SupportsEvidenceFileUploads,
+			SupportsEvidenceSubmissionUpdates: row.SupportsEvidenceSubmissionUpdates,
+			SupportsDisputeWithdrawal:         row.SupportsDisputeWithdrawal,
+			SupportsDisputeOutcomeEvents:      row.SupportsDisputeOutcomeEvents,
+			SupportsDisputeFeeInfo:            row.SupportsDisputeFeeInfo,
+			SupportsDisputeReconciliation:     row.SupportsDisputeReconciliation,
+			AllowsLateEvidenceSubmission:      row.AllowsLateEvidenceSubmission,
+			Restrictions:                      restr,
 			Enabled:                      row.Enabled,
 			Priority:                     int(row.Priority),
 			CapacityPerMinute:            int(row.CapacityPerMinute),
@@ -526,10 +537,21 @@ type UpdateProviderCapabilitiesInput struct {
 	SupportsRecurring            bool           `json:"supports_recurring"`
 	SupportsSplitSettlement      *bool          `json:"supports_split_settlement,omitempty"`
 	SupportsManagedBeneficiaries *bool          `json:"supports_managed_beneficiaries,omitempty"`
-	SupportsPayouts              *bool          `json:"supports_payouts,omitempty"`
-	SupportsPayoutStatusLookup   *bool          `json:"supports_payout_status_lookup,omitempty"`
-	SupportsPayoutReversal       *bool          `json:"supports_payout_reversal,omitempty"`
-	CapacityPerMinute            int            `json:"capacity_per_minute"`
+	SupportsPayouts                   *bool          `json:"supports_payouts,omitempty"`
+	SupportsPayoutStatusLookup        *bool          `json:"supports_payout_status_lookup,omitempty"`
+	SupportsPayoutReversal            *bool          `json:"supports_payout_reversal,omitempty"`
+	SupportsDisputeNotifications      *bool          `json:"supports_dispute_notifications,omitempty"`
+	SupportsDisputeRetrieval          *bool          `json:"supports_dispute_retrieval,omitempty"`
+	SupportsDisputeStatusLookup       *bool          `json:"supports_dispute_status_lookup,omitempty"`
+	SupportsEvidenceSubmission        *bool          `json:"supports_evidence_submission,omitempty"`
+	SupportsEvidenceFileUploads       *bool          `json:"supports_evidence_file_uploads,omitempty"`
+	SupportsEvidenceSubmissionUpdates *bool          `json:"supports_evidence_submission_updates,omitempty"`
+	SupportsDisputeWithdrawal         *bool          `json:"supports_dispute_withdrawal,omitempty"`
+	SupportsDisputeOutcomeEvents      *bool          `json:"supports_dispute_outcome_events,omitempty"`
+	SupportsDisputeFeeInfo            *bool          `json:"supports_dispute_fee_info,omitempty"`
+	SupportsDisputeReconciliation     *bool          `json:"supports_dispute_reconciliation,omitempty"`
+	AllowsLateEvidenceSubmission      *bool          `json:"allows_late_evidence_submission,omitempty"`
+	CapacityPerMinute                 int            `json:"capacity_per_minute"`
 	Restrictions                 map[string]any `json:"restrictions,omitempty"`
 }
 
@@ -595,6 +617,39 @@ func (s *Service) UpdateCapabilities(ctx context.Context, actor, providerCode st
 	if in.SupportsPayoutReversal != nil {
 		curCaps.SupportsPayoutReversal = *in.SupportsPayoutReversal
 	}
+	if in.SupportsDisputeNotifications != nil {
+		curCaps.SupportsDisputeNotifications = *in.SupportsDisputeNotifications
+	}
+	if in.SupportsDisputeRetrieval != nil {
+		curCaps.SupportsDisputeRetrieval = *in.SupportsDisputeRetrieval
+	}
+	if in.SupportsDisputeStatusLookup != nil {
+		curCaps.SupportsDisputeStatusLookup = *in.SupportsDisputeStatusLookup
+	}
+	if in.SupportsEvidenceSubmission != nil {
+		curCaps.SupportsEvidenceSubmission = *in.SupportsEvidenceSubmission
+	}
+	if in.SupportsEvidenceFileUploads != nil {
+		curCaps.SupportsEvidenceFileUploads = *in.SupportsEvidenceFileUploads
+	}
+	if in.SupportsEvidenceSubmissionUpdates != nil {
+		curCaps.SupportsEvidenceSubmissionUpdates = *in.SupportsEvidenceSubmissionUpdates
+	}
+	if in.SupportsDisputeWithdrawal != nil {
+		curCaps.SupportsDisputeWithdrawal = *in.SupportsDisputeWithdrawal
+	}
+	if in.SupportsDisputeOutcomeEvents != nil {
+		curCaps.SupportsDisputeOutcomeEvents = *in.SupportsDisputeOutcomeEvents
+	}
+	if in.SupportsDisputeFeeInfo != nil {
+		curCaps.SupportsDisputeFeeInfo = *in.SupportsDisputeFeeInfo
+	}
+	if in.SupportsDisputeReconciliation != nil {
+		curCaps.SupportsDisputeReconciliation = *in.SupportsDisputeReconciliation
+	}
+	if in.AllowsLateEvidenceSubmission != nil {
+		curCaps.AllowsLateEvidenceSubmission = *in.AllowsLateEvidenceSubmission
+	}
 	if in.Restrictions != nil {
 		curCaps.Restrictions = in.Restrictions
 	}
@@ -623,10 +678,21 @@ func (s *Service) UpdateCapabilities(ctx context.Context, actor, providerCode st
 				SupportsPartialRefunds:       curCaps.SupportsPartialRefunds,
 				SupportsSplitSettlement:      curCaps.SupportsSplitSettlement,
 				SupportsManagedBeneficiaries: curCaps.SupportsManagedBeneficiaries,
-				SupportsPayouts:              curCaps.SupportsPayouts,
-				SupportsPayoutStatusLookup:   curCaps.SupportsPayoutStatusLookup,
-				SupportsPayoutReversal:       curCaps.SupportsPayoutReversal,
-				CapacityPerMinute:            int32(curCaps.CapacityPerMinute),
+				SupportsPayouts:                   curCaps.SupportsPayouts,
+				SupportsPayoutStatusLookup:        curCaps.SupportsPayoutStatusLookup,
+				SupportsPayoutReversal:            curCaps.SupportsPayoutReversal,
+				SupportsDisputeNotifications:      curCaps.SupportsDisputeNotifications,
+				SupportsDisputeRetrieval:          curCaps.SupportsDisputeRetrieval,
+				SupportsDisputeStatusLookup:       curCaps.SupportsDisputeStatusLookup,
+				SupportsEvidenceSubmission:        curCaps.SupportsEvidenceSubmission,
+				SupportsEvidenceFileUploads:       curCaps.SupportsEvidenceFileUploads,
+				SupportsEvidenceSubmissionUpdates: curCaps.SupportsEvidenceSubmissionUpdates,
+				SupportsDisputeWithdrawal:         curCaps.SupportsDisputeWithdrawal,
+				SupportsDisputeOutcomeEvents:      curCaps.SupportsDisputeOutcomeEvents,
+				SupportsDisputeFeeInfo:            curCaps.SupportsDisputeFeeInfo,
+				SupportsDisputeReconciliation:     curCaps.SupportsDisputeReconciliation,
+				AllowsLateEvidenceSubmission:      curCaps.AllowsLateEvidenceSubmission,
+				CapacityPerMinute:                 int32(curCaps.CapacityPerMinute),
 				Restrictions:                 restrJSON,
 				ProviderCode:                 code,
 			}); err != nil {

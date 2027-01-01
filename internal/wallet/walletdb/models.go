@@ -525,6 +525,296 @@ type CircuitBreakerEvent struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
+type Dispute struct {
+	ID                    uuid.UUID          `json:"id"`
+	MerchantID            uuid.UUID          `json:"merchant_id"`
+	CustomerID            *uuid.UUID         `json:"customer_id"`
+	DisputeCategory       string             `json:"dispute_category"`
+	Status                string             `json:"status"`
+	Outcome               string             `json:"outcome"`
+	OutcomeSource         string             `json:"outcome_source"`
+	FinancialStatus       string             `json:"financial_status"`
+	NormalizedReason      string             `json:"normalized_reason"`
+	ProviderCode          string             `json:"provider_code"`
+	ProviderDisputeRef    string             `json:"provider_dispute_ref"`
+	ProviderReasonCode    string             `json:"provider_reason_code"`
+	ProviderReasonDesc    string             `json:"provider_reason_desc"`
+	Network               string             `json:"network"`
+	Priority              string             `json:"priority"`
+	Severity              string             `json:"severity"`
+	Amount                int64              `json:"amount"`
+	WonAmount             int64              `json:"won_amount"`
+	LostAmount            int64              `json:"lost_amount"`
+	FeeAmount             int64              `json:"fee_amount"`
+	Currency              string             `json:"currency"`
+	PaymentID             *uuid.UUID         `json:"payment_id"`
+	RefundID              *uuid.UUID         `json:"refund_id"`
+	PaymentLinkID         *uuid.UUID         `json:"payment_link_id"`
+	CheckoutSessionID     *uuid.UUID         `json:"checkout_session_id"`
+	SubscriptionID        *uuid.UUID         `json:"subscription_id"`
+	InvoiceID             *uuid.UUID         `json:"invoice_id"`
+	BillingCycleID        *uuid.UUID         `json:"billing_cycle_id"`
+	EscrowID              *uuid.UUID         `json:"escrow_id"`
+	EscrowReleaseID       *uuid.UUID         `json:"escrow_release_id"`
+	EscrowRefundID        *uuid.UUID         `json:"escrow_refund_id"`
+	SplitAllocationID     *uuid.UUID         `json:"split_allocation_id"`
+	PayoutID              *uuid.UUID         `json:"payout_id"`
+	AssignedTo            *uuid.UUID         `json:"assigned_to"`
+	AssignedAt            pgtype.Timestamptz `json:"assigned_at"`
+	PrimaryDeadlineAt     pgtype.Timestamptz `json:"primary_deadline_at"`
+	PrimaryDeadlineSource string             `json:"primary_deadline_source"`
+	TransactionSnapshot   []byte             `json:"transaction_snapshot"`
+	ProviderMetadata      []byte             `json:"provider_metadata"`
+	ResolutionReason      string             `json:"resolution_reason"`
+	ResolutionRef         string             `json:"resolution_ref"`
+	ResolvedAt            pgtype.Timestamptz `json:"resolved_at"`
+	ClosedAt              pgtype.Timestamptz `json:"closed_at"`
+	Version               int64              `json:"version"`
+	IdempotencyKey        string             `json:"idempotency_key"`
+	CreatedBy             string             `json:"created_by"`
+	CorrelationID         string             `json:"correlation_id"`
+	CreatedAt             time.Time          `json:"created_at"`
+	UpdatedAt             time.Time          `json:"updated_at"`
+}
+
+type DisputeAssignment struct {
+	ID           uuid.UUID          `json:"id"`
+	DisputeID    uuid.UUID          `json:"dispute_id"`
+	MerchantID   uuid.UUID          `json:"merchant_id"`
+	AssigneeID   uuid.UUID          `json:"assignee_id"`
+	AssignedBy   uuid.UUID          `json:"assigned_by"`
+	Active       bool               `json:"active"`
+	Reason       string             `json:"reason"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UnassignedAt pgtype.Timestamptz `json:"unassigned_at"`
+}
+
+type DisputeDeadline struct {
+	ID                 uuid.UUID          `json:"id"`
+	DisputeID          uuid.UUID          `json:"dispute_id"`
+	MerchantID         uuid.UUID          `json:"merchant_id"`
+	DeadlineType       string             `json:"deadline_type"`
+	Source             string             `json:"source"`
+	DueAt              time.Time          `json:"due_at"`
+	SourceTimezone     string             `json:"source_timezone"`
+	WarningLeadMinutes int32              `json:"warning_lead_minutes"`
+	WarningSentAt      pgtype.Timestamptz `json:"warning_sent_at"`
+	EscalatedAt        pgtype.Timestamptz `json:"escalated_at"`
+	ExpiredAt          pgtype.Timestamptz `json:"expired_at"`
+	Status             string             `json:"status"`
+	SupersededBy       *uuid.UUID         `json:"superseded_by"`
+	LeaseOwner         string             `json:"lease_owner"`
+	LeaseExpiresAt     pgtype.Timestamptz `json:"lease_expires_at"`
+	Metadata           []byte             `json:"metadata"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+}
+
+type DisputeEvidence struct {
+	ID               uuid.UUID          `json:"id"`
+	DisputeID        uuid.UUID          `json:"dispute_id"`
+	MerchantID       uuid.UUID          `json:"merchant_id"`
+	EvidenceCategory string             `json:"evidence_category"`
+	CurrentVersion   int32              `json:"current_version"`
+	Locked           bool               `json:"locked"`
+	ReviewStatus     string             `json:"review_status"`
+	ReviewedBy       *uuid.UUID         `json:"reviewed_by"`
+	ReviewedAt       pgtype.Timestamptz `json:"reviewed_at"`
+	ReviewNotes      string             `json:"review_notes"`
+	Status           string             `json:"status"`
+	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
+	CreatedBy        string             `json:"created_by"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+type DisputeEvidenceAccessLog struct {
+	ID                int64     `json:"id"`
+	EvidenceID        uuid.UUID `json:"evidence_id"`
+	EvidenceVersionID uuid.UUID `json:"evidence_version_id"`
+	DisputeID         uuid.UUID `json:"dispute_id"`
+	MerchantID        uuid.UUID `json:"merchant_id"`
+	ActorID           string    `json:"actor_id"`
+	ActorRole         string    `json:"actor_role"`
+	Action            string    `json:"action"`
+	Reason            string    `json:"reason"`
+	CorrelationID     string    `json:"correlation_id"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+type DisputeEvidenceVersion struct {
+	ID                uuid.UUID `json:"id"`
+	EvidenceID        uuid.UUID `json:"evidence_id"`
+	DisputeID         uuid.UUID `json:"dispute_id"`
+	MerchantID        uuid.UUID `json:"merchant_id"`
+	Version           int32     `json:"version"`
+	OriginalFilename  string    `json:"original_filename"`
+	MediaType         string    `json:"media_type"`
+	FileSize          int64     `json:"file_size"`
+	StorageBucket     string    `json:"storage_bucket"`
+	StorageKey        string    `json:"storage_key"`
+	ContentSha256     string    `json:"content_sha256"`
+	MalwareScanStatus string    `json:"malware_scan_status"`
+	MalwareScanEngine string    `json:"malware_scan_engine"`
+	UploadedBy        string    `json:"uploaded_by"`
+	Metadata          []byte    `json:"metadata"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+type DisputeFinancialAdjustment struct {
+	ID                    uuid.UUID  `json:"id"`
+	DisputeID             uuid.UUID  `json:"dispute_id"`
+	MerchantID            uuid.UUID  `json:"merchant_id"`
+	AdjustmentType        string     `json:"adjustment_type"`
+	Status                string     `json:"status"`
+	Source                string     `json:"source"`
+	Amount                int64      `json:"amount"`
+	Currency              string     `json:"currency"`
+	UsesWithheld          bool       `json:"uses_withheld"`
+	LedgerTxID            *uuid.UUID `json:"ledger_tx_id"`
+	RefundID              *uuid.UUID `json:"refund_id"`
+	ReversesAdjustmentID  *uuid.UUID `json:"reverses_adjustment_id"`
+	ApprovalRequestID     *uuid.UUID `json:"approval_request_id"`
+	ProviderAdjustmentRef string     `json:"provider_adjustment_ref"`
+	IdempotencyKey        string     `json:"idempotency_key"`
+	FailureCode           string     `json:"failure_code"`
+	FailureReason         string     `json:"failure_reason"`
+	ActorID               string     `json:"actor_id"`
+	Metadata              []byte     `json:"metadata"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
+}
+
+type DisputeHistory struct {
+	ID            int64     `json:"id"`
+	DisputeID     uuid.UUID `json:"dispute_id"`
+	MerchantID    uuid.UUID `json:"merchant_id"`
+	EventType     string    `json:"event_type"`
+	FromStatus    string    `json:"from_status"`
+	ToStatus      string    `json:"to_status"`
+	ActorType     string    `json:"actor_type"`
+	ActorID       string    `json:"actor_id"`
+	ActorRole     string    `json:"actor_role"`
+	Reason        string    `json:"reason"`
+	Metadata      []byte    `json:"metadata"`
+	CorrelationID string    `json:"correlation_id"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type DisputeNote struct {
+	ID         uuid.UUID `json:"id"`
+	DisputeID  uuid.UUID `json:"dispute_id"`
+	MerchantID uuid.UUID `json:"merchant_id"`
+	AuthorID   string    `json:"author_id"`
+	AuthorRole string    `json:"author_role"`
+	Visibility string    `json:"visibility"`
+	Body       string    `json:"body"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type DisputeProviderEvent struct {
+	ID                 uuid.UUID  `json:"id"`
+	DisputeID          *uuid.UUID `json:"dispute_id"`
+	ProviderCode       string     `json:"provider_code"`
+	ProviderEventID    string     `json:"provider_event_id"`
+	ProviderDisputeRef string     `json:"provider_dispute_ref"`
+	ProviderPaymentRef string     `json:"provider_payment_ref"`
+	EventType          string     `json:"event_type"`
+	NormalizedStatus   string     `json:"normalized_status"`
+	OccurredAt         time.Time  `json:"occurred_at"`
+	ProcessedStatus    string     `json:"processed_status"`
+	Payload            []byte     `json:"payload"`
+	ErrorMessage       string     `json:"error_message"`
+	CreatedAt          time.Time  `json:"created_at"`
+}
+
+type DisputeReasonMapping struct {
+	ID                 uuid.UUID `json:"id"`
+	ProviderCode       string    `json:"provider_code"`
+	ProviderReasonCode string    `json:"provider_reason_code"`
+	NormalizedCategory string    `json:"normalized_category"`
+	DefaultPriority    string    `json:"default_priority"`
+	DefaultSeverity    string    `json:"default_severity"`
+	Description        string    `json:"description"`
+	Active             bool      `json:"active"`
+	Metadata           []byte    `json:"metadata"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
+}
+
+type DisputeReconciliationRecord struct {
+	ID                 uuid.UUID          `json:"id"`
+	DisputeID          *uuid.UUID         `json:"dispute_id"`
+	MerchantID         *uuid.UUID         `json:"merchant_id"`
+	ProviderCode       string             `json:"provider_code"`
+	ProviderDisputeRef string             `json:"provider_dispute_ref"`
+	MismatchType       string             `json:"mismatch_type"`
+	Severity           string             `json:"severity"`
+	ExpectedState      []byte             `json:"expected_state"`
+	ActualState        []byte             `json:"actual_state"`
+	Status             string             `json:"status"`
+	ResolutionNotes    string             `json:"resolution_notes"`
+	ResolvedBy         string             `json:"resolved_by"`
+	ResolvedAt         pgtype.Timestamptz `json:"resolved_at"`
+	IdempotencyKey     string             `json:"idempotency_key"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+}
+
+type DisputeReference struct {
+	ID         uuid.UUID `json:"id"`
+	DisputeID  uuid.UUID `json:"dispute_id"`
+	MerchantID uuid.UUID `json:"merchant_id"`
+	EntityType string    `json:"entity_type"`
+	EntityID   uuid.UUID `json:"entity_id"`
+	Snapshot   []byte    `json:"snapshot"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type DisputeSubmission struct {
+	ID                    uuid.UUID          `json:"id"`
+	DisputeID             uuid.UUID          `json:"dispute_id"`
+	PackageID             uuid.UUID          `json:"package_id"`
+	MerchantID            uuid.UUID          `json:"merchant_id"`
+	ProviderCode          string             `json:"provider_code"`
+	IdempotencyKey        string             `json:"idempotency_key"`
+	Status                string             `json:"status"`
+	ProviderSubmissionRef string             `json:"provider_submission_ref"`
+	AttemptCount          int32              `json:"attempt_count"`
+	MaxAttempts           int32              `json:"max_attempts"`
+	NextAttemptAt         time.Time          `json:"next_attempt_at"`
+	LeaseOwner            string             `json:"lease_owner"`
+	LeaseExpiresAt        pgtype.Timestamptz `json:"lease_expires_at"`
+	FencingToken          int64              `json:"fencing_token"`
+	ErrorCode             string             `json:"error_code"`
+	ErrorMessage          string             `json:"error_message"`
+	ResponseMetadata      []byte             `json:"response_metadata"`
+	ApprovalRequestID     *uuid.UUID         `json:"approval_request_id"`
+	SubmittedAt           pgtype.Timestamptz `json:"submitted_at"`
+	CreatedBy             string             `json:"created_by"`
+	CreatedAt             time.Time          `json:"created_at"`
+	UpdatedAt             time.Time          `json:"updated_at"`
+}
+
+type DisputeSubmissionPackage struct {
+	ID                 uuid.UUID          `json:"id"`
+	DisputeID          uuid.UUID          `json:"dispute_id"`
+	MerchantID         uuid.UUID          `json:"merchant_id"`
+	PackageVersion     int32              `json:"package_version"`
+	Manifest           []byte             `json:"manifest"`
+	ManifestSha256     string             `json:"manifest_sha256"`
+	EvidenceVersionIds []uuid.UUID        `json:"evidence_version_ids"`
+	SummaryStatement   string             `json:"summary_statement"`
+	Status             string             `json:"status"`
+	ApprovalRequestID  *uuid.UUID         `json:"approval_request_id"`
+	Locked             bool               `json:"locked"`
+	Version            int64              `json:"version"`
+	CreatedBy          string             `json:"created_by"`
+	SubmittedAt        pgtype.Timestamptz `json:"submitted_at"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+}
+
 type Entry struct {
 	ID            int64          `json:"id"`
 	TransactionID uuid.UUID      `json:"transaction_id"`
@@ -983,36 +1273,47 @@ type PayoutInstruction struct {
 }
 
 type Provider struct {
-	ID                           uuid.UUID `json:"id"`
-	ProviderCode                 string    `json:"provider_code"`
-	DisplayName                  string    `json:"display_name"`
-	Enabled                      bool      `json:"enabled"`
-	Environment                  string    `json:"environment"`
-	Priority                     int32     `json:"priority"`
-	SupportedCurrencies          []string  `json:"supported_currencies"`
-	SupportedMethods             []string  `json:"supported_methods"`
-	SupportedRegions             []string  `json:"supported_regions"`
-	MinAmount                    int64     `json:"min_amount"`
-	MaxAmount                    int64     `json:"max_amount"`
-	MerchantAccountReq           bool      `json:"merchant_account_req"`
-	SupportsRefunds              bool      `json:"supports_refunds"`
-	SupportsCapture              bool      `json:"supports_capture"`
-	SupportsRecurring            bool      `json:"supports_recurring"`
-	CapacityPerMinute            int32     `json:"capacity_per_minute"`
-	Restrictions                 []byte    `json:"restrictions"`
-	CircuitConfig                []byte    `json:"circuit_config"`
-	CapabilityVersion            int32     `json:"capability_version"`
-	CreatedAt                    time.Time `json:"created_at"`
-	UpdatedAt                    time.Time `json:"updated_at"`
-	SupportsAuthorization        bool      `json:"supports_authorization"`
-	SupportsDelayedCapture       bool      `json:"supports_delayed_capture"`
-	SupportsPartialCapture       bool      `json:"supports_partial_capture"`
-	SupportsPartialRefunds       bool      `json:"supports_partial_refunds"`
-	SupportsSplitSettlement      bool      `json:"supports_split_settlement"`
-	SupportsManagedBeneficiaries bool      `json:"supports_managed_beneficiaries"`
-	SupportsPayouts              bool      `json:"supports_payouts"`
-	SupportsPayoutStatusLookup   bool      `json:"supports_payout_status_lookup"`
-	SupportsPayoutReversal       bool      `json:"supports_payout_reversal"`
+	ID                                uuid.UUID `json:"id"`
+	ProviderCode                      string    `json:"provider_code"`
+	DisplayName                       string    `json:"display_name"`
+	Enabled                           bool      `json:"enabled"`
+	Environment                       string    `json:"environment"`
+	Priority                          int32     `json:"priority"`
+	SupportedCurrencies               []string  `json:"supported_currencies"`
+	SupportedMethods                  []string  `json:"supported_methods"`
+	SupportedRegions                  []string  `json:"supported_regions"`
+	MinAmount                         int64     `json:"min_amount"`
+	MaxAmount                         int64     `json:"max_amount"`
+	MerchantAccountReq                bool      `json:"merchant_account_req"`
+	SupportsRefunds                   bool      `json:"supports_refunds"`
+	SupportsCapture                   bool      `json:"supports_capture"`
+	SupportsRecurring                 bool      `json:"supports_recurring"`
+	CapacityPerMinute                 int32     `json:"capacity_per_minute"`
+	Restrictions                      []byte    `json:"restrictions"`
+	CircuitConfig                     []byte    `json:"circuit_config"`
+	CapabilityVersion                 int32     `json:"capability_version"`
+	CreatedAt                         time.Time `json:"created_at"`
+	UpdatedAt                         time.Time `json:"updated_at"`
+	SupportsAuthorization             bool      `json:"supports_authorization"`
+	SupportsDelayedCapture            bool      `json:"supports_delayed_capture"`
+	SupportsPartialCapture            bool      `json:"supports_partial_capture"`
+	SupportsPartialRefunds            bool      `json:"supports_partial_refunds"`
+	SupportsSplitSettlement           bool      `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries      bool      `json:"supports_managed_beneficiaries"`
+	SupportsPayouts                   bool      `json:"supports_payouts"`
+	SupportsPayoutStatusLookup        bool      `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal            bool      `json:"supports_payout_reversal"`
+	SupportsDisputeNotifications      bool      `json:"supports_dispute_notifications"`
+	SupportsDisputeRetrieval          bool      `json:"supports_dispute_retrieval"`
+	SupportsDisputeStatusLookup       bool      `json:"supports_dispute_status_lookup"`
+	SupportsEvidenceSubmission        bool      `json:"supports_evidence_submission"`
+	SupportsEvidenceFileUploads       bool      `json:"supports_evidence_file_uploads"`
+	SupportsEvidenceSubmissionUpdates bool      `json:"supports_evidence_submission_updates"`
+	SupportsDisputeWithdrawal         bool      `json:"supports_dispute_withdrawal"`
+	SupportsDisputeOutcomeEvents      bool      `json:"supports_dispute_outcome_events"`
+	SupportsDisputeFeeInfo            bool      `json:"supports_dispute_fee_info"`
+	SupportsDisputeReconciliation     bool      `json:"supports_dispute_reconciliation"`
+	AllowsLateEvidenceSubmission      bool      `json:"allows_late_evidence_submission"`
 }
 
 type ProviderAccount struct {

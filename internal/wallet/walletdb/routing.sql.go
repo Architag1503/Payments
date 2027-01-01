@@ -305,7 +305,7 @@ func (q *Queries) GetNextFeeScheduleVersion(ctx context.Context, arg GetNextFeeS
 }
 
 const getProviderByCode = `-- name: GetProviderByCode :one
-SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal FROM providers
+SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission FROM providers
 WHERE provider_code = $1
 `
 
@@ -343,12 +343,23 @@ func (q *Queries) GetProviderByCode(ctx context.Context, providerCode string) (P
 		&i.SupportsPayouts,
 		&i.SupportsPayoutStatusLookup,
 		&i.SupportsPayoutReversal,
+		&i.SupportsDisputeNotifications,
+		&i.SupportsDisputeRetrieval,
+		&i.SupportsDisputeStatusLookup,
+		&i.SupportsEvidenceSubmission,
+		&i.SupportsEvidenceFileUploads,
+		&i.SupportsEvidenceSubmissionUpdates,
+		&i.SupportsDisputeWithdrawal,
+		&i.SupportsDisputeOutcomeEvents,
+		&i.SupportsDisputeFeeInfo,
+		&i.SupportsDisputeReconciliation,
+		&i.AllowsLateEvidenceSubmission,
 	)
 	return i, err
 }
 
 const getProviderByID = `-- name: GetProviderByID :one
-SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal FROM providers
+SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission FROM providers
 WHERE id = $1
 `
 
@@ -386,6 +397,17 @@ func (q *Queries) GetProviderByID(ctx context.Context, id uuid.UUID) (Provider, 
 		&i.SupportsPayouts,
 		&i.SupportsPayoutStatusLookup,
 		&i.SupportsPayoutReversal,
+		&i.SupportsDisputeNotifications,
+		&i.SupportsDisputeRetrieval,
+		&i.SupportsDisputeStatusLookup,
+		&i.SupportsEvidenceSubmission,
+		&i.SupportsEvidenceFileUploads,
+		&i.SupportsEvidenceSubmissionUpdates,
+		&i.SupportsDisputeWithdrawal,
+		&i.SupportsDisputeOutcomeEvents,
+		&i.SupportsDisputeFeeInfo,
+		&i.SupportsDisputeReconciliation,
+		&i.AllowsLateEvidenceSubmission,
 	)
 	return i, err
 }
@@ -1320,7 +1342,7 @@ func (q *Queries) ListProviderHealthSnapshots(ctx context.Context, arg ListProvi
 }
 
 const listProviders = `-- name: ListProviders :many
-SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal FROM providers
+SELECT id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission FROM providers
 ORDER BY priority ASC, provider_code ASC
 `
 
@@ -1364,6 +1386,17 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 			&i.SupportsPayouts,
 			&i.SupportsPayoutStatusLookup,
 			&i.SupportsPayoutReversal,
+			&i.SupportsDisputeNotifications,
+			&i.SupportsDisputeRetrieval,
+			&i.SupportsDisputeStatusLookup,
+			&i.SupportsEvidenceSubmission,
+			&i.SupportsEvidenceFileUploads,
+			&i.SupportsEvidenceSubmissionUpdates,
+			&i.SupportsDisputeWithdrawal,
+			&i.SupportsDisputeOutcomeEvents,
+			&i.SupportsDisputeFeeInfo,
+			&i.SupportsDisputeReconciliation,
+			&i.AllowsLateEvidenceSubmission,
 		); err != nil {
 			return nil, err
 		}
@@ -1631,7 +1664,7 @@ SET enabled = $1,
     capability_version = capability_version + 1,
     updated_at = now()
 WHERE provider_code = $2
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission
 `
 
 type SetProviderEnabledParams struct {
@@ -1673,6 +1706,17 @@ func (q *Queries) SetProviderEnabled(ctx context.Context, arg SetProviderEnabled
 		&i.SupportsPayouts,
 		&i.SupportsPayoutStatusLookup,
 		&i.SupportsPayoutReversal,
+		&i.SupportsDisputeNotifications,
+		&i.SupportsDisputeRetrieval,
+		&i.SupportsDisputeStatusLookup,
+		&i.SupportsEvidenceSubmission,
+		&i.SupportsEvidenceFileUploads,
+		&i.SupportsEvidenceSubmissionUpdates,
+		&i.SupportsDisputeWithdrawal,
+		&i.SupportsDisputeOutcomeEvents,
+		&i.SupportsDisputeFeeInfo,
+		&i.SupportsDisputeReconciliation,
+		&i.AllowsLateEvidenceSubmission,
 	)
 	return i, err
 }
@@ -1803,38 +1847,60 @@ SET display_name = COALESCE(NULLIF($1::text, ''), display_name),
     supports_payouts = $18,
     supports_payout_status_lookup = $19,
     supports_payout_reversal = $20,
-    capacity_per_minute = $21,
-    restrictions = $22,
+    supports_dispute_notifications = $21,
+    supports_dispute_retrieval = $22,
+    supports_dispute_status_lookup = $23,
+    supports_evidence_submission = $24,
+    supports_evidence_file_uploads = $25,
+    supports_evidence_submission_updates = $26,
+    supports_dispute_withdrawal = $27,
+    supports_dispute_outcome_events = $28,
+    supports_dispute_fee_info = $29,
+    supports_dispute_reconciliation = $30,
+    allows_late_evidence_submission = $31,
+    capacity_per_minute = $32,
+    restrictions = $33,
     capability_version = capability_version + 1,
     updated_at = now()
-WHERE provider_code = $23
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
+WHERE provider_code = $34
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission
 `
 
 type UpdateProviderCapabilitiesParams struct {
-	DisplayName                  string   `json:"display_name"`
-	Priority                     int32    `json:"priority"`
-	SupportedCurrencies          []string `json:"supported_currencies"`
-	SupportedMethods             []string `json:"supported_methods"`
-	SupportedRegions             []string `json:"supported_regions"`
-	MinAmount                    int64    `json:"min_amount"`
-	MaxAmount                    int64    `json:"max_amount"`
-	MerchantAccountReq           bool     `json:"merchant_account_req"`
-	SupportsRefunds              bool     `json:"supports_refunds"`
-	SupportsCapture              bool     `json:"supports_capture"`
-	SupportsRecurring            bool     `json:"supports_recurring"`
-	SupportsAuthorization        bool     `json:"supports_authorization"`
-	SupportsDelayedCapture       bool     `json:"supports_delayed_capture"`
-	SupportsPartialCapture       bool     `json:"supports_partial_capture"`
-	SupportsPartialRefunds       bool     `json:"supports_partial_refunds"`
-	SupportsSplitSettlement      bool     `json:"supports_split_settlement"`
-	SupportsManagedBeneficiaries bool     `json:"supports_managed_beneficiaries"`
-	SupportsPayouts              bool     `json:"supports_payouts"`
-	SupportsPayoutStatusLookup   bool     `json:"supports_payout_status_lookup"`
-	SupportsPayoutReversal       bool     `json:"supports_payout_reversal"`
-	CapacityPerMinute            int32    `json:"capacity_per_minute"`
-	Restrictions                 []byte   `json:"restrictions"`
-	ProviderCode                 string   `json:"provider_code"`
+	DisplayName                       string   `json:"display_name"`
+	Priority                          int32    `json:"priority"`
+	SupportedCurrencies               []string `json:"supported_currencies"`
+	SupportedMethods                  []string `json:"supported_methods"`
+	SupportedRegions                  []string `json:"supported_regions"`
+	MinAmount                         int64    `json:"min_amount"`
+	MaxAmount                         int64    `json:"max_amount"`
+	MerchantAccountReq                bool     `json:"merchant_account_req"`
+	SupportsRefunds                   bool     `json:"supports_refunds"`
+	SupportsCapture                   bool     `json:"supports_capture"`
+	SupportsRecurring                 bool     `json:"supports_recurring"`
+	SupportsAuthorization             bool     `json:"supports_authorization"`
+	SupportsDelayedCapture            bool     `json:"supports_delayed_capture"`
+	SupportsPartialCapture            bool     `json:"supports_partial_capture"`
+	SupportsPartialRefunds            bool     `json:"supports_partial_refunds"`
+	SupportsSplitSettlement           bool     `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries      bool     `json:"supports_managed_beneficiaries"`
+	SupportsPayouts                   bool     `json:"supports_payouts"`
+	SupportsPayoutStatusLookup        bool     `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal            bool     `json:"supports_payout_reversal"`
+	SupportsDisputeNotifications      bool     `json:"supports_dispute_notifications"`
+	SupportsDisputeRetrieval          bool     `json:"supports_dispute_retrieval"`
+	SupportsDisputeStatusLookup       bool     `json:"supports_dispute_status_lookup"`
+	SupportsEvidenceSubmission        bool     `json:"supports_evidence_submission"`
+	SupportsEvidenceFileUploads       bool     `json:"supports_evidence_file_uploads"`
+	SupportsEvidenceSubmissionUpdates bool     `json:"supports_evidence_submission_updates"`
+	SupportsDisputeWithdrawal         bool     `json:"supports_dispute_withdrawal"`
+	SupportsDisputeOutcomeEvents      bool     `json:"supports_dispute_outcome_events"`
+	SupportsDisputeFeeInfo            bool     `json:"supports_dispute_fee_info"`
+	SupportsDisputeReconciliation     bool     `json:"supports_dispute_reconciliation"`
+	AllowsLateEvidenceSubmission      bool     `json:"allows_late_evidence_submission"`
+	CapacityPerMinute                 int32    `json:"capacity_per_minute"`
+	Restrictions                      []byte   `json:"restrictions"`
+	ProviderCode                      string   `json:"provider_code"`
 }
 
 func (q *Queries) UpdateProviderCapabilities(ctx context.Context, arg UpdateProviderCapabilitiesParams) (Provider, error) {
@@ -1859,6 +1925,17 @@ func (q *Queries) UpdateProviderCapabilities(ctx context.Context, arg UpdateProv
 		arg.SupportsPayouts,
 		arg.SupportsPayoutStatusLookup,
 		arg.SupportsPayoutReversal,
+		arg.SupportsDisputeNotifications,
+		arg.SupportsDisputeRetrieval,
+		arg.SupportsDisputeStatusLookup,
+		arg.SupportsEvidenceSubmission,
+		arg.SupportsEvidenceFileUploads,
+		arg.SupportsEvidenceSubmissionUpdates,
+		arg.SupportsDisputeWithdrawal,
+		arg.SupportsDisputeOutcomeEvents,
+		arg.SupportsDisputeFeeInfo,
+		arg.SupportsDisputeReconciliation,
+		arg.AllowsLateEvidenceSubmission,
 		arg.CapacityPerMinute,
 		arg.Restrictions,
 		arg.ProviderCode,
@@ -1895,6 +1972,17 @@ func (q *Queries) UpdateProviderCapabilities(ctx context.Context, arg UpdateProv
 		&i.SupportsPayouts,
 		&i.SupportsPayoutStatusLookup,
 		&i.SupportsPayoutReversal,
+		&i.SupportsDisputeNotifications,
+		&i.SupportsDisputeRetrieval,
+		&i.SupportsDisputeStatusLookup,
+		&i.SupportsEvidenceSubmission,
+		&i.SupportsEvidenceFileUploads,
+		&i.SupportsEvidenceSubmissionUpdates,
+		&i.SupportsDisputeWithdrawal,
+		&i.SupportsDisputeOutcomeEvents,
+		&i.SupportsDisputeFeeInfo,
+		&i.SupportsDisputeReconciliation,
+		&i.AllowsLateEvidenceSubmission,
 	)
 	return i, err
 }
@@ -1905,7 +1993,7 @@ SET circuit_config = $1,
     capability_version = capability_version + 1,
     updated_at = now()
 WHERE provider_code = $2
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission
 `
 
 type UpdateProviderCircuitConfigParams struct {
@@ -1947,6 +2035,17 @@ func (q *Queries) UpdateProviderCircuitConfig(ctx context.Context, arg UpdatePro
 		&i.SupportsPayouts,
 		&i.SupportsPayoutStatusLookup,
 		&i.SupportsPayoutReversal,
+		&i.SupportsDisputeNotifications,
+		&i.SupportsDisputeRetrieval,
+		&i.SupportsDisputeStatusLookup,
+		&i.SupportsEvidenceSubmission,
+		&i.SupportsEvidenceFileUploads,
+		&i.SupportsEvidenceSubmissionUpdates,
+		&i.SupportsDisputeWithdrawal,
+		&i.SupportsDisputeOutcomeEvents,
+		&i.SupportsDisputeFeeInfo,
+		&i.SupportsDisputeReconciliation,
+		&i.AllowsLateEvidenceSubmission,
 	)
 	return i, err
 }
@@ -2078,6 +2177,10 @@ INSERT INTO providers (
     supports_authorization, supports_delayed_capture, supports_partial_capture,
     supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries,
     supports_payouts, supports_payout_status_lookup, supports_payout_reversal,
+    supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup,
+    supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates,
+    supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info,
+    supports_dispute_reconciliation, allows_late_evidence_submission,
     capacity_per_minute, restrictions, circuit_config
 )
 VALUES (
@@ -2088,39 +2191,54 @@ VALUES (
     $15, $16, $17,
     $18, $19, $20,
     $21, $22, $23,
-    $24, $25, $26
+    $24, $25, $26,
+    $27, $28, $29,
+    $30, $31, $32,
+    $33, $34,
+    $35, $36, $37
 )
 ON CONFLICT (provider_code) DO NOTHING
-RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal
+RETURNING id, provider_code, display_name, enabled, environment, priority, supported_currencies, supported_methods, supported_regions, min_amount, max_amount, merchant_account_req, supports_refunds, supports_capture, supports_recurring, capacity_per_minute, restrictions, circuit_config, capability_version, created_at, updated_at, supports_authorization, supports_delayed_capture, supports_partial_capture, supports_partial_refunds, supports_split_settlement, supports_managed_beneficiaries, supports_payouts, supports_payout_status_lookup, supports_payout_reversal, supports_dispute_notifications, supports_dispute_retrieval, supports_dispute_status_lookup, supports_evidence_submission, supports_evidence_file_uploads, supports_evidence_submission_updates, supports_dispute_withdrawal, supports_dispute_outcome_events, supports_dispute_fee_info, supports_dispute_reconciliation, allows_late_evidence_submission
 `
 
 type UpsertProviderParams struct {
-	ProviderCode                 string   `json:"provider_code"`
-	DisplayName                  string   `json:"display_name"`
-	Enabled                      bool     `json:"enabled"`
-	Environment                  string   `json:"environment"`
-	Priority                     int32    `json:"priority"`
-	SupportedCurrencies          []string `json:"supported_currencies"`
-	SupportedMethods             []string `json:"supported_methods"`
-	SupportedRegions             []string `json:"supported_regions"`
-	MinAmount                    int64    `json:"min_amount"`
-	MaxAmount                    int64    `json:"max_amount"`
-	MerchantAccountReq           bool     `json:"merchant_account_req"`
-	SupportsRefunds              bool     `json:"supports_refunds"`
-	SupportsCapture              bool     `json:"supports_capture"`
-	SupportsRecurring            bool     `json:"supports_recurring"`
-	SupportsAuthorization        bool     `json:"supports_authorization"`
-	SupportsDelayedCapture       bool     `json:"supports_delayed_capture"`
-	SupportsPartialCapture       bool     `json:"supports_partial_capture"`
-	SupportsPartialRefunds       bool     `json:"supports_partial_refunds"`
-	SupportsSplitSettlement      bool     `json:"supports_split_settlement"`
-	SupportsManagedBeneficiaries bool     `json:"supports_managed_beneficiaries"`
-	SupportsPayouts              bool     `json:"supports_payouts"`
-	SupportsPayoutStatusLookup   bool     `json:"supports_payout_status_lookup"`
-	SupportsPayoutReversal       bool     `json:"supports_payout_reversal"`
-	CapacityPerMinute            int32    `json:"capacity_per_minute"`
-	Restrictions                 []byte   `json:"restrictions"`
-	CircuitConfig                []byte   `json:"circuit_config"`
+	ProviderCode                      string   `json:"provider_code"`
+	DisplayName                       string   `json:"display_name"`
+	Enabled                           bool     `json:"enabled"`
+	Environment                       string   `json:"environment"`
+	Priority                          int32    `json:"priority"`
+	SupportedCurrencies               []string `json:"supported_currencies"`
+	SupportedMethods                  []string `json:"supported_methods"`
+	SupportedRegions                  []string `json:"supported_regions"`
+	MinAmount                         int64    `json:"min_amount"`
+	MaxAmount                         int64    `json:"max_amount"`
+	MerchantAccountReq                bool     `json:"merchant_account_req"`
+	SupportsRefunds                   bool     `json:"supports_refunds"`
+	SupportsCapture                   bool     `json:"supports_capture"`
+	SupportsRecurring                 bool     `json:"supports_recurring"`
+	SupportsAuthorization             bool     `json:"supports_authorization"`
+	SupportsDelayedCapture            bool     `json:"supports_delayed_capture"`
+	SupportsPartialCapture            bool     `json:"supports_partial_capture"`
+	SupportsPartialRefunds            bool     `json:"supports_partial_refunds"`
+	SupportsSplitSettlement           bool     `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries      bool     `json:"supports_managed_beneficiaries"`
+	SupportsPayouts                   bool     `json:"supports_payouts"`
+	SupportsPayoutStatusLookup        bool     `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal            bool     `json:"supports_payout_reversal"`
+	SupportsDisputeNotifications      bool     `json:"supports_dispute_notifications"`
+	SupportsDisputeRetrieval          bool     `json:"supports_dispute_retrieval"`
+	SupportsDisputeStatusLookup       bool     `json:"supports_dispute_status_lookup"`
+	SupportsEvidenceSubmission        bool     `json:"supports_evidence_submission"`
+	SupportsEvidenceFileUploads       bool     `json:"supports_evidence_file_uploads"`
+	SupportsEvidenceSubmissionUpdates bool     `json:"supports_evidence_submission_updates"`
+	SupportsDisputeWithdrawal         bool     `json:"supports_dispute_withdrawal"`
+	SupportsDisputeOutcomeEvents      bool     `json:"supports_dispute_outcome_events"`
+	SupportsDisputeFeeInfo            bool     `json:"supports_dispute_fee_info"`
+	SupportsDisputeReconciliation     bool     `json:"supports_dispute_reconciliation"`
+	AllowsLateEvidenceSubmission      bool     `json:"allows_late_evidence_submission"`
+	CapacityPerMinute                 int32    `json:"capacity_per_minute"`
+	Restrictions                      []byte   `json:"restrictions"`
+	CircuitConfig                     []byte   `json:"circuit_config"`
 }
 
 func (q *Queries) UpsertProvider(ctx context.Context, arg UpsertProviderParams) (Provider, error) {
@@ -2148,6 +2266,17 @@ func (q *Queries) UpsertProvider(ctx context.Context, arg UpsertProviderParams) 
 		arg.SupportsPayouts,
 		arg.SupportsPayoutStatusLookup,
 		arg.SupportsPayoutReversal,
+		arg.SupportsDisputeNotifications,
+		arg.SupportsDisputeRetrieval,
+		arg.SupportsDisputeStatusLookup,
+		arg.SupportsEvidenceSubmission,
+		arg.SupportsEvidenceFileUploads,
+		arg.SupportsEvidenceSubmissionUpdates,
+		arg.SupportsDisputeWithdrawal,
+		arg.SupportsDisputeOutcomeEvents,
+		arg.SupportsDisputeFeeInfo,
+		arg.SupportsDisputeReconciliation,
+		arg.AllowsLateEvidenceSubmission,
 		arg.CapacityPerMinute,
 		arg.Restrictions,
 		arg.CircuitConfig,
@@ -2184,6 +2313,17 @@ func (q *Queries) UpsertProvider(ctx context.Context, arg UpsertProviderParams) 
 		&i.SupportsPayouts,
 		&i.SupportsPayoutStatusLookup,
 		&i.SupportsPayoutReversal,
+		&i.SupportsDisputeNotifications,
+		&i.SupportsDisputeRetrieval,
+		&i.SupportsDisputeStatusLookup,
+		&i.SupportsEvidenceSubmission,
+		&i.SupportsEvidenceFileUploads,
+		&i.SupportsEvidenceSubmissionUpdates,
+		&i.SupportsDisputeWithdrawal,
+		&i.SupportsDisputeOutcomeEvents,
+		&i.SupportsDisputeFeeInfo,
+		&i.SupportsDisputeReconciliation,
+		&i.AllowsLateEvidenceSubmission,
 	)
 	return i, err
 }
