@@ -89,6 +89,26 @@ const (
 	ApprovalExecutionStarted   = "wallet.approval.execution_started.v1"
 	ApprovalExecutionSucceeded = "wallet.approval.execution_succeeded.v1"
 	ApprovalExecutionFailed    = "wallet.approval.execution_failed.v1"
+
+	DisputeCreated                   = "wallet.dispute.created.v1"
+	DisputeAssigned                  = "wallet.dispute.assigned.v1"
+	DisputeStatusChanged             = "wallet.dispute.status_changed.v1"
+	DisputeEvidenceRequested         = "wallet.dispute.evidence_requested.v1"
+	DisputeEvidenceUploaded          = "wallet.dispute.evidence_uploaded.v1"
+	DisputeEvidenceReviewed          = "wallet.dispute.evidence_reviewed.v1"
+	DisputeEvidenceSubmitted         = "wallet.dispute.evidence_submitted.v1"
+	DisputeDeadlineApproaching       = "wallet.dispute.deadline_approaching.v1"
+	DisputeDeadlineEscalated         = "wallet.dispute.deadline_escalated.v1"
+	DisputeDeadlineExpired           = "wallet.dispute.deadline_expired.v1"
+	DisputeAdditionalInfoRequested   = "wallet.dispute.additional_info_requested.v1"
+	DisputeWon                       = "wallet.dispute.won.v1"
+	DisputeLost                      = "wallet.dispute.lost.v1"
+	DisputePartiallyWon              = "wallet.dispute.partially_won.v1"
+	DisputeWithdrawn                 = "wallet.dispute.withdrawn.v1"
+	DisputeClosed                    = "wallet.dispute.closed.v1"
+	DisputeAdjustmentPending         = "wallet.dispute.adjustment_pending.v1"
+	DisputeAdjustmentCompleted       = "wallet.dispute.adjustment_completed.v1"
+	DisputeReconciliationRequired    = "wallet.dispute.reconciliation_required.v1"
 )
 
 // Subject is the subject events of type t are published on, like
@@ -293,4 +313,27 @@ type ApprovalEvent struct {
 	Reason            string     `json:"reason,omitempty"`
 	ExecutionRef      string     `json:"execution_ref,omitempty"`
 	CorrelationID     string     `json:"correlation_id,omitempty"`
+}
+
+// DisputeEvent is emitted on dispute lifecycle, evidence, deadline, submission, and financial adjustment events.
+type DisputeEvent struct {
+	DisputeID          uuid.UUID  `json:"dispute_id"`
+	MerchantID         uuid.UUID  `json:"merchant_id"`
+	CustomerID         *uuid.UUID `json:"customer_id,omitempty"`
+	AssigneeID         *uuid.UUID `json:"assignee_id,omitempty"`
+	PaymentID          *uuid.UUID `json:"payment_id,omitempty"`
+	Category           string     `json:"category"`
+	Status             string     `json:"status"`
+	PreviousStatus     string     `json:"previous_status,omitempty"`
+	Outcome            string     `json:"outcome,omitempty"`
+	FinancialStatus    string     `json:"financial_status,omitempty"`
+	NormalizedReason   string     `json:"normalized_reason"`
+	ProviderCode       string     `json:"provider_code,omitempty"`
+	ProviderDisputeRef string     `json:"provider_dispute_ref,omitempty"`
+	Amount             int64      `json:"amount,omitempty"`
+	Currency           string     `json:"currency"`
+	DeadlineAt         *time.Time `json:"deadline_at,omitempty"`
+	AdjustmentType     string     `json:"adjustment_type,omitempty"`
+	Reason             string     `json:"reason,omitempty"`
+	CorrelationID      string     `json:"correlation_id,omitempty"`
 }

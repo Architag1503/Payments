@@ -188,6 +188,45 @@ func (s *Store) Reconcile(ctx context.Context) (Reconciliation, error) {
 		defer tx.Rollback(ctx)
 	}
 	r := Reconciliation{Checks: len(checks), Discrepancies: []Discrepancy{}}
+	checks = append(checks, []struct {
+		name, query string
+	}{
+		{"dispute_withheld_negative", `SELECT b.account_id::text, b.currency, 0, b.balance
+			FROM account_balances b JOIN accounts a ON a.id = b.account_id
+			WHERE a.kind = 'system' AND a.name = 'dispute_withheld' AND b.balance < 0`},
+		{"dispute_withheld_balance", `SELECT b.account_id::text, b.currency, coalesce(adj.expected, 0)::bigint, b.balance
+			FROM account_balances b JOIN accounts a ON a.id = b.account_id
+			LEFT JOIN (
+				SELECT a1.currency,
+				       sum(
+				           CASE
+				               WHEN a1.adjustment_type = 'WITHHOLD' AND a1.status IN ('POSTED', 'REVERSED') THEN a1.amount
+				               WHEN a1.adjustment_type IN ('WON_RETURN', 'LOSS_DEBIT') AND a1.status IN ('POSTED', 'REVERSED') AND a1.uses_withheld THEN -a1.amount
+				               WHEN a1.adjustment_type = 'COMPENSATING_REVERSAL' AND a1.status = 'POSTED' AND a1.uses_withheld THEN
+				                   CASE WHEN orig.adjustment_type = 'WITHHOLD' THEN -a1.amount ELSE a1.amount END
+				               ELSE 0
+				           END
+				       ) AS expected
+				FROM dispute_financial_adjustments a1
+				LEFT JOIN dispute_financial_adjustments orig ON orig.id = a1.reverses_adjustment_id
+				GROUP BY a1.currency
+			) adj ON adj.currency = b.currency
+			WHERE a.kind = 'system' AND a.name = 'dispute_withheld' AND b.balance <> coalesce(adj.expected, 0)`},
+		{"dispute_duplicate_loss_debit", `SELECT d.id::text, d.currency, d.amount, l.total_loss
+			FROM disputes d
+			JOIN (
+				SELECT dispute_id, sum(amount)::bigint AS total_loss
+				FROM dispute_financial_adjustments
+				WHERE adjustment_type = 'LOSS_DEBIT' AND status = 'POSTED'
+				GROUP BY dispute_id
+			) l ON l.dispute_id = d.id
+			WHERE l.total_loss > d.amount`},
+		{"stale_dispute_submission", `SELECT ds.id::text, d.currency, 900,
+			extract(epoch FROM now() - ds.updated_at)::bigint
+			FROM dispute_submissions ds
+			JOIN disputes d ON d.id = ds.dispute_id
+			WHERE ds.status = 'SUBMITTING' AND ds.updated_at < now() - interval '15 minutes'`},
+	}...)
 	for _, c := range checks {
 		rows, _ := tx.Query(ctx, c.query)
 		found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Discrepancy, error) {
