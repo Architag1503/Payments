@@ -26,6 +26,7 @@ import (
 	"github.com/fiston-user/payments/internal/dispute"
 	"github.com/fiston-user/payments/internal/escrow"
 	"github.com/fiston-user/payments/internal/fx"
+	"github.com/fiston-user/payments/internal/intelligence"
 	"github.com/fiston-user/payments/internal/platform/authn"
 	"github.com/fiston-user/payments/internal/platform/config"
 	"github.com/fiston-user/payments/internal/platform/debug"
@@ -347,6 +348,15 @@ func main() {
 	checkoutSvc.SetDisputeHook(disputeSvc)
 	disputeHandler := dispute.NewHandler(disputeSvc)
 
+	intelSvc := intelligence.NewService(intelligence.Config{
+		WalletStore:   store,
+		WalletService: svc,
+		Keys:          keys,
+		Rates:         rates,
+		Logger:        logger,
+	})
+	intelHandler := intelligence.NewHandler(intelSvc)
+
 	api := http.NewServeMux()
 	handler.Register(api)
 	assets.Register(api)
@@ -356,6 +366,7 @@ func main() {
 	escrowHandler.RegisterAuthenticated(api)
 	approvalHandler.RegisterAuthenticated(api)
 	disputeHandler.RegisterAuthenticated(api)
+	intelHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	checkoutHandler.RegisterPublicCheckout(mux)
@@ -469,10 +480,26 @@ func main() {
 				return map[string]any{"deadlines": dlSum, "submissions": subSum}, errors.Join(err, sErr)
 			},
 		},
+		jobs.Job{
+			Name:  "intelligence-worker",
+			Every: cfg.IntelligenceWorkerEvery,
+			Run: func(ctx context.Context) (any, error) {
+				expGoals, err := intelSvc.ExpireOverdueGoals(ctx)
+				if err != nil {
+					logger.WarnContext(ctx, "intelligence overdue goal sweep failed", "err", err)
+				}
+				return map[string]any{"expired_goals": expGoals}, err
+			},
+		},
 	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)
 	var leader sync.WaitGroup
 	leader.Go(func() { elector.Run(ctx, runner.Run) })
+
+	intelConsumers, err := intelSvc.StartConsumers(ctx, js)
+	if err != nil {
+		logger.Warn("start financial intelligence consumers failed; events can still be backfilled/replayed", "err", err)
+	}
 
 	// Subscribe to verified provider webhook callbacks relayed over NATS RPC from webhook service.
 	providerSub, err := nc.QueueSubscribe(webhook.SubjectProviderEventRPC, "wallet-provider-webhooks", func(msg *nats.Msg) {
@@ -573,6 +600,9 @@ func main() {
 	logger.Info("outbox relay and jobs stopped")
 
 	// Close the connections last: requests that were still finishing needed them.
+	for _, c := range intelConsumers {
+		c.Stop()
+	}
 	_ = providerSub.Drain()
 	nc.Close()
 	pool.Close()

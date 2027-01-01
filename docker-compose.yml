@@ -147,6 +147,7 @@ services:
       WALLET_DISPUTE_WORKER_EVERY: 10s
       WALLET_DISPUTE_LEASE_TTL: 30s
       DISPUTE_HIGH_VALUE_THRESHOLD_MINOR: "10000000"
+      WALLET_INTELLIGENCE_WORKER_EVERY: 1m
     secrets: [auth_public_key, wallet_tls]
     ports: ["8081:8081", "9081:9081", "9091:9091"] # gRPC and internal: mTLS
     depends_on:
