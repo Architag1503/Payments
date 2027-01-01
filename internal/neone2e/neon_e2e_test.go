@@ -69,7 +69,7 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 18},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 19},
 		{"auth", "AUTH_DATABASE_URL", "auth_app", 4},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
@@ -191,18 +191,28 @@ func TestNeonIntegration(t *testing.T) {
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_decisions", "DELETE FROM approval_decisions")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_audit_events", "UPDATE approval_audit_events SET reason = 'x'")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_audit_events", "DELETE FROM approval_audit_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_references", "UPDATE dispute_references SET snapshot = '{}'::jsonb")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_references", "DELETE FROM dispute_references")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_history", "UPDATE dispute_history SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_history", "DELETE FROM dispute_history")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_evidence_versions", "UPDATE dispute_evidence_versions SET original_filename = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_evidence_versions", "DELETE FROM dispute_evidence_versions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_evidence_access_log", "UPDATE dispute_evidence_access_log SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_evidence_access_log", "DELETE FROM dispute_evidence_access_log")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_notes", "UPDATE dispute_notes SET body = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_notes", "DELETE FROM dispute_notes")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
 
-	// Verify INR & provider_clearing system accounts plus Milestone 3-6 table schemas exist on Neon.
+	// Verify INR & provider_clearing system accounts plus Milestone 3-8 table schemas exist on Neon.
 	var sysCount int
 	if err := pools["wallet"].QueryRow(ctx, `
 		SELECT count(*)::int FROM accounts
 		WHERE kind = 'system' AND (
 			(currency = 'INR' AND name IN ('settlement', 'holds', 'fx', 'fx_fees', 'provider_clearing'))
 			OR (name = 'provider_clearing' AND currency IN ('USD', 'EUR', 'GBP', 'JPY'))
-			OR (name IN ('escrow_clearing', 'escrow_holds', 'refund_liability', 'beneficiary_payable', 'escrow_fees') AND currency IN ('USD', 'EUR', 'GBP', 'JPY', 'INR'))
-		)`).Scan(&sysCount); err != nil || sysCount != 34 {
-		t.Fatalf("wallet system accounts = %d, want 34 (err=%v)", sysCount, err)
+			OR (name IN ('escrow_clearing', 'escrow_holds', 'refund_liability', 'beneficiary_payable', 'escrow_fees', 'dispute_withheld', 'chargeback_loss', 'dispute_fee_expense', 'dispute_recovered') AND currency IN ('USD', 'EUR', 'GBP', 'JPY', 'INR'))
+		)`).Scan(&sysCount); err != nil || sysCount != 54 {
+		t.Fatalf("wallet system accounts = %d, want 54 (err=%v)", sysCount, err)
 	}
 	var m3Count int
 	if err := pools["wallet"].QueryRow(ctx, `
@@ -246,6 +256,15 @@ func TestNeonIntegration(t *testing.T) {
 		t.Fatalf("wallet Milestone 7 tables = %d, want 13 (err=%v)", m7Count, err)
 	}
 	t.Log("[PASS] Milestone 7 Neon approval workflow, RBAC & payment refund tables + immutable grants verified")
+	var m8Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('dispute_reason_mappings', 'disputes', 'dispute_references', 'dispute_history', 'dispute_assignments', 'dispute_evidence', 'dispute_evidence_versions', 'dispute_evidence_access_log', 'dispute_submission_packages', 'dispute_submissions', 'dispute_deadlines', 'dispute_provider_events', 'dispute_financial_adjustments', 'dispute_notes', 'dispute_reconciliation_records')`,
+	).Scan(&m8Count); err != nil || m8Count != 15 {
+		t.Fatalf("wallet Milestone 8 tables = %d, want 15 (err=%v)", m8Count, err)
+	}
+	t.Log("[PASS] Milestone 8 Neon dispute, chargeback, evidence, deadline & reconciliation tables + immutable grants verified")
 	var whInCount int
 	if err := pools["webhook"].QueryRow(ctx, `
 		SELECT count(*)::int FROM information_schema.tables

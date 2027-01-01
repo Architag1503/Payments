@@ -1,0 +1,83 @@
+@baseUrl = http://localhost:8080
+@token = REPLACE_WITH_JWT
+@disputeId = 00000000-0000-0000-0000-000000000000
+@evidenceId = 00000000-0000-0000-0000-000000000000
+@packageId = 00000000-0000-0000-0000-000000000000
+
+### 1. Create internal dispute
+POST {{baseUrl}}/v1/disputes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: disp-create-001
+
+{
+  "payment_id": "00000000-0000-0000-0000-000000000000",
+  "normalized_reason": "product_not_received",
+  "amount": 500000,
+  "currency": "INR",
+  "description": "Order not delivered within promised window",
+  "internal_review_hours": 48
+}
+
+### 2. List merchant disputes with filtering
+GET {{baseUrl}}/v1/disputes?status=OPEN&limit=25
+Authorization: Bearer {{token}}
+
+### 3. Retrieve dispute details & timeline
+GET {{baseUrl}}/v1/disputes/{{disputeId}}
+Authorization: Bearer {{token}}
+
+### 4. Request short-lived private evidence upload URL
+POST {{baseUrl}}/v1/disputes/{{disputeId}}/evidence/upload-url
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "category": "delivery_confirmation",
+  "filename": "courier_receipt.pdf",
+  "content_type": "application/pdf",
+  "file_size": 102400
+}
+
+### 5. Review evidence & assemble immutable package
+POST {{baseUrl}}/v1/disputes/{{disputeId}}/evidence/{{evidenceId}}/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "review_status": "approved",
+  "notes": "Tracking & signature confirmed"
+}
+
+###
+POST {{baseUrl}}/v1/disputes/{{disputeId}}/submission-packages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "evidence_ids": ["{{evidenceId}}"],
+  "summary_statement": "Signed proof of delivery attached"
+}
+
+### 6. Submit evidence package to provider (idempotent; gated by M7 approval if configured)
+POST {{baseUrl}}/v1/disputes/{{disputeId}}/submit
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: disp-sub-001
+
+{
+  "package_id": "{{packageId}}"
+}
+
+### 7. Trigger provider reconciliation & list approaching deadlines
+POST {{baseUrl}}/v1/admin/disputes/reconcile
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "provider_code": "sandbox_a"
+}
+
+###
+GET {{baseUrl}}/v1/disputes/deadlines?within_hours=48
+Authorization: Bearer {{token}}

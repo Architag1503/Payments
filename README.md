@@ -318,6 +318,17 @@ Paynest extends `cmd/wallet` ([`internal/approval`](internal/approval/service.go
 
 ---
 
+## Disputes & Chargeback Management (Milestone 8)
+
+Paynest extends `cmd/wallet` ([`internal/dispute`](internal/dispute/service.go)), double-entry ledger, `checkout`, `escrow`, `approval`, `webhook`, `notification`, and `gateway` pipelines with a full-lifecycle financial dispute & chargeback engine:
+
+- **Dispute Categories & Strict State Machine:** Separates `internal_dispute`, `provider_dispute`, and `card_chargeback` across 18 validated states (`OPEN`, `UNDER_REVIEW`, `EVIDENCE_REQUIRED`, `READY_FOR_SUBMISSION`, `SUBMITTED`, `WON`, `LOST`, `PARTIALLY_WON`, `WITHDRAWN`, `CLOSED`, `EXPIRED`, `REQUIRES_RECONCILIATION`) with strict external outcome provenance enforcement (`outcome_source`).
+- **Private Versioned Evidence & Fenced Submissions:** Validates magic bytes & rejects executables (`MZ`/`ELF`/`#/`/`<script`/`<svg`), computes SHA-256 checksums, supports optional ClamAV TCP streaming (`DISPUTE_CLAMAV_ADDR`, transparently reporting `skipped_unavailable` when unconfigured), stores files in private object storage (`STORAGE_BUCKET`), audits every access (`dispute_evidence_access_log`), locks submitted evidence packages (`package_version` + `manifest_sha256`), and verifies upstream status before retrying `UNKNOWN` submission timeouts.
+- **Double-Entry Financial Impact & Reconciliation:** Tracks temporary withholds (`dispute_withheld`), confirmed losses (`chargeback_loss` / `provider_clearing` without double-debiting withheld funds), explicit fees (`dispute_fee_expense`), separated `WON` vs `RETURN_PENDING`/`RETURNED` settlements, compensating reversals, 4 continuous ledger reconciliation invariants, M7 maker-checker gating (`dispute.*`), escrow dispute holds, and Prometheus alert rules (`deploy/prometheus/alerts-dispute.yml`).
+- **API & Docs:** [`docs/milestone-8/`](docs/milestone-8/completion-report.md) · [`api/openapi-milestone8.yaml`](api/openapi-milestone8.yaml) · [`api/disputes.http`](api/disputes.http) · [`deploy/prometheus/alerts-dispute.yml`](deploy/prometheus/alerts-dispute.yml) · [`scripts/milestone8-demo.ps1`](scripts/milestone8-demo.ps1)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):

@@ -1,0 +1,22 @@
+# Milestone 8 — Completion Report: Disputes & Chargeback Management
+
+## 1. Summary
+Implemented **Milestone 8: Disputes & Chargeback Management** on branch `feature/milestone-8-disputes` within Paynest's existing six-service Go architecture (`internal/dispute` inside `cmd/wallet`), reusing the existing PostgreSQL double-entry ledger, `checkout`/`payment_refunds`, `escrow`, `approval` (Milestone 7 RBAC & maker-checker gates), `routing`/`provider`, `webhook` inbound/outbound pipelines, `notification`, `storage.Store` private object storage, transactional outbox, NATS JetStream (`WALLET`), and observability stacks.
+
+## 2. Implemented Architecture & Deliverables
+1. **Provider Capability Extensions (`internal/provider/dispute.go`, `provider.go`, `sandbox/`)**:
+   - Added `DisputeProvider` optional interface, normalized DTOs (`DisputeDetails`, `SubmitEvidenceRequest`, `SubmitEvidenceResult`, `WithdrawDisputeRequest`, `DisputeReconciliationItem`), explicit `ProviderCapabilityError` sentinels, webhook dispute/chargeback event normalization (`VerifyWebhookSignature`), and explicit simulated capabilities on `sandbox` / `sandbox_a`, partial capabilities on `sandbox_b`, and non-dispute restrictions on `sandbox_c`.
+2. **Schema Migration `000019_disputes_chargebacks` & `sqlc` (`db/wallet/migrations/000019_*`, `db/wallet/queries/disputes.sql`, `routing.sql`)**:
+   - Seeded 4 new dispute system ledger accounts (`dispute_withheld`, `chargeback_loss`, `dispute_fee_expense`, `dispute_recovered`) across `EUR`, `GBP`, `INR`, `JPY`, `USD`.
+   - Added 11 explicit dispute capability booleans to `providers`, extended `approval_policies` for `dispute.submit_evidence`, `dispute.withdraw`, `dispute.financial_adjustment`, and `dispute.discretionary_refund`, created 15 tables with uniqueness/concurrency constraints, and revoked `UPDATE`/`DELETE` from `wallet_app` on append-only tables (`dispute_references`, `dispute_history`, `dispute_evidence_versions`, `dispute_evidence_access_log`, `dispute_notes`).
+3. **Double-Entry Financial Impact & Reconciliation (`internal/wallet/dispute_ledger.go`, `internal/wallet/reconcile.go`)**:
+   - Added balanced double-entry postings (`PostDisputeWithhold`, `PostDisputeWonReturn`, `PostDisputeLossDebit`, `PostDisputeFee`, `PostDisputeCompensatingReversal`) preventing wallet overdrafts (`ErrInsufficientFunds` -> `REQUIRES_RECONCILIATION`) and preventing double debits across withhold + loss.
+   - Extended `Store.Reconcile()` with `dispute_withheld_negative`, `dispute_withheld_balance`, `dispute_duplicate_loss_debit`, and `stale_dispute_submission`.
+4. **Core Dispute Domain (`internal/dispute/`)**:
+   - 18-state validated lifecycle (`state.go`), 12 normalized reason classifications (`classification.go`), live `merchant_memberships` RBAC & raw-credential blocking (`rbac.go`), private magic-byte verified & SHA-256 checksummed evidence versioning with ClamAV TCP streaming / honest `skipped_unavailable` status (`evidence.go`), immutable submission package manifests & lease-fenced `UNKNOWN` timeout pre-retry verification (`submission.go`), durable clock-drivable deadlines (`deadlines.go`), escrow restriction & approval workflow integration (`service.go`, `ledger_ops.go`), webhook out-of-order & duplicate protection (`resolution.go`), provider reconciliation (`reconciliation.go`), low-cardinality Prometheus metrics (`observability.go`), and complete `/v1/disputes*` & `/v1/admin/disputes*` REST endpoints (`http.go`).
+5. **Cross-Service Wiring, Config & Observability**:
+   - Integrated `checkout` inbound webhook hook (`HandleProviderEvent`), `escrow` dispute restriction bridge (`cmd/wallet/dispute_bridge.go`), `dispute-worker` leader job, outbound `webhook` event catalog (`FanOut`), `notification` email templates, `gateway` body-limit & route proxies, Prometheus alert rules (`deploy/prometheus/alerts-dispute.yml`), Docker Compose / Helm / `.env.example` settings, OpenAPI (`api/openapi-milestone8.yaml`), REST client (`api/disputes.http`), live script (`scripts/milestone8-demo.ps1`), and 21 documents under `docs/milestone-8/`.
+
+## 3. Deferred & Manual Operational Boundaries
+- Deferred Next.js frontend remains unimplemented (per roadmap until Milestones 1–9 complete).
+- Live provider dispute onboarding, jurisdictional retention schedules, and ClamAV deployment (`DISPUTE_CLAMAV_ADDR`) require human/legal configuration prior to production launch (`docs/milestone-8/manual-configuration.md`).
