@@ -92,4 +92,24 @@ func TestComposePaymentEvents(t *testing.T) {
 	if err != nil || !ok || amsg.UserID != customerID || amsg.Subject != "Action required: approval stage 1 (Finance Checker)" {
 		t.Fatalf("ApprovalAssigned compose failed: %+v ok=%v err=%v", amsg, ok, err)
 	}
+
+	dispEvt, _ := events.New(walletevents.DisputeEvidenceRequested, pid, walletevents.DisputeEvent{
+		DisputeID: pid, MerchantID: merchantID, Category: "card_chargeback",
+		Status: "EVIDENCE_REQUIRED", NormalizedReason: "product_not_received",
+		Amount: 100000, Currency: "INR",
+	})
+	dmsg, ok, err := compose(dispEvt)
+	if err != nil || !ok || dmsg.UserID != merchantID || !contains(dmsg.Subject, "Evidence required for dispute") {
+		t.Fatalf("DisputeEvidenceRequested compose failed: %+v ok=%v err=%v", dmsg, ok, err)
+	}
+}
+
+func contains(s, sub string) bool { return len(s) >= len(sub) && (s == sub || indexStr(s, sub) >= 0) }
+func indexStr(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
 }

@@ -94,6 +94,11 @@ type EscrowPaymentHook interface {
 	HandleProviderWebhook(ctx context.Context, evt provider.WebhookEvent) error
 }
 
+// DisputeWebhookHook bridges normalized provider dispute/chargeback webhooks into internal/dispute.
+type DisputeWebhookHook interface {
+	HandleProviderWebhook(ctx context.Context, evt provider.WebhookEvent) error
+}
+
 // Service owns Payment Links, Checkout Sessions, and Payment execution/reconciliation.
 type Service struct {
 	store        *wallet.Store
@@ -105,6 +110,7 @@ type Service struct {
 	auth         WalletAuthenticator
 	subHook      SubscriptionPaymentHook
 	escrowHook   EscrowPaymentHook
+	disputeHook  DisputeWebhookHook
 	approvals    *approval.Service
 	baseURL      string
 	sessionTTL   time.Duration
@@ -122,6 +128,11 @@ func (s *Service) SetSubscriptionHook(hook SubscriptionPaymentHook) {
 // SetEscrowHook registers an optional atomic callback handler for escrow-funded checkout payments & webhooks.
 func (s *Service) SetEscrowHook(hook EscrowPaymentHook) {
 	s.escrowHook = hook
+}
+
+// SetDisputeHook registers an optional handler for inbound provider dispute & chargeback webhooks.
+func (s *Service) SetDisputeHook(hook DisputeWebhookHook) {
+	s.disputeHook = hook
 }
 
 // NewService constructs a checkout Service.
@@ -1530,6 +1541,12 @@ func (s *Service) VerifyPayment(ctx context.Context, paymentID uuid.UUID, scenar
 // HandleProviderEvent applies a verified inbound provider webhook callback idempotently
 // and atomically within the wallet ledger transaction, preserving terminal state immutability.
 func (s *Service) HandleProviderEvent(ctx context.Context, evt provider.WebhookEvent) error {
+	if evt.ObjectType == "dispute" {
+		if s.disputeHook != nil {
+			return s.disputeHook.HandleProviderWebhook(ctx, evt)
+		}
+		return nil
+	}
 	if evt.ObjectType == "payout" || evt.ObjectType == "refund" {
 		if s.escrowHook != nil {
 			return s.escrowHook.HandleProviderWebhook(ctx, evt)

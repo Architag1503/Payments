@@ -270,6 +270,78 @@ func compose(evt events.Event) (Message, bool, error) {
 			m.Subject = fmt.Sprintf("Approved execution failed: %s", ap.OperationType)
 			m.Body = fmt.Sprintf("Execution for approval request %s did not succeed (%s).", ap.ApprovalRequestID, ap.Reason)
 		}
+	case walletevents.DisputeCreated, walletevents.DisputeAssigned,
+		walletevents.DisputeStatusChanged, walletevents.DisputeEvidenceRequested,
+		walletevents.DisputeEvidenceUploaded, walletevents.DisputeEvidenceReviewed,
+		walletevents.DisputeEvidenceSubmitted, walletevents.DisputeDeadlineApproaching,
+		walletevents.DisputeDeadlineEscalated, walletevents.DisputeDeadlineExpired,
+		walletevents.DisputeAdditionalInfoRequested, walletevents.DisputeWon,
+		walletevents.DisputeLost, walletevents.DisputePartiallyWon,
+		walletevents.DisputeWithdrawn, walletevents.DisputeClosed,
+		walletevents.DisputeAdjustmentPending, walletevents.DisputeAdjustmentCompleted,
+		walletevents.DisputeReconciliationRequired:
+		var dp walletevents.DisputeEvent
+		if err := json.Unmarshal(evt.Data, &dp); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		target := dp.MerchantID
+		if dp.AssigneeID != nil && *dp.AssigneeID != uuid.Nil && evt.Type == walletevents.DisputeAssigned {
+			target = *dp.AssigneeID
+		}
+		if target == uuid.Nil && dp.CustomerID != nil {
+			target = *dp.CustomerID
+		}
+		m.UserID = target
+		switch evt.Type {
+		case walletevents.DisputeCreated:
+			m.Subject = fmt.Sprintf("Dispute opened: %s (%s)", dp.DisputeID, money(dp.Amount, dp.Currency))
+			m.Body = fmt.Sprintf("Dispute %s (%s, reason: %s) requires authorized review in Paynest.", dp.DisputeID, dp.Category, dp.NormalizedReason)
+		case walletevents.DisputeAssigned:
+			m.Subject = fmt.Sprintf("Dispute assigned: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("You have been assigned dispute %s (%s). Sign in to review.", dp.DisputeID, money(dp.Amount, dp.Currency))
+		case walletevents.DisputeEvidenceRequested:
+			m.Subject = fmt.Sprintf("Evidence required for dispute %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Supporting evidence is requested for dispute %s (%s). Sign in to upload and review evidence.", dp.DisputeID, money(dp.Amount, dp.Currency))
+		case walletevents.DisputeEvidenceUploaded:
+			m.Subject = fmt.Sprintf("Evidence uploaded on dispute %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("New draft evidence was uploaded to dispute %s and awaits review.", dp.DisputeID)
+		case walletevents.DisputeEvidenceReviewed:
+			m.Subject = fmt.Sprintf("Evidence review updated: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Evidence review decision recorded (%s) on dispute %s.", dp.Reason, dp.DisputeID)
+		case walletevents.DisputeEvidenceSubmitted:
+			m.Subject = fmt.Sprintf("Evidence submitted for dispute %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Evidence package submitted for dispute %s (%s).", dp.DisputeID, money(dp.Amount, dp.Currency))
+		case walletevents.DisputeDeadlineApproaching:
+			m.Subject = fmt.Sprintf("Dispute deadline approaching: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Dispute %s (%s) has an approaching deadline (%s).", dp.DisputeID, dp.NormalizedReason, dp.Reason)
+		case walletevents.DisputeDeadlineEscalated:
+			m.Subject = fmt.Sprintf("Dispute escalated (overdue): %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Dispute %s has exceeded an internal review deadline and was escalated.", dp.DisputeID)
+		case walletevents.DisputeDeadlineExpired:
+			m.Subject = fmt.Sprintf("Dispute deadline expired: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Response deadline expired on dispute %s.", dp.DisputeID)
+		case walletevents.DisputeAdditionalInfoRequested:
+			m.Subject = fmt.Sprintf("Additional information requested: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Additional information was requested for dispute %s: %s", dp.DisputeID, dp.Reason)
+		case walletevents.DisputeStatusChanged:
+			m.Subject = fmt.Sprintf("Dispute %s status: %s", dp.DisputeID, dp.Status)
+			m.Body = fmt.Sprintf("Dispute %s moved to %s.", dp.DisputeID, dp.Status)
+		case walletevents.DisputeWon, walletevents.DisputePartiallyWon:
+			m.Subject = fmt.Sprintf("Dispute %s: %s", dp.Outcome, dp.DisputeID)
+			m.Body = fmt.Sprintf("Dispute %s recorded outcome %s (financial settlement status: %s).", dp.DisputeID, dp.Outcome, dp.FinancialStatus)
+		case walletevents.DisputeLost:
+			m.Subject = fmt.Sprintf("Dispute lost: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Dispute %s recorded outcome LOST (%s).", dp.DisputeID, dp.FinancialStatus)
+		case walletevents.DisputeWithdrawn, walletevents.DisputeClosed:
+			m.Subject = fmt.Sprintf("Dispute %s closed (%s)", dp.DisputeID, dp.Status)
+			m.Body = fmt.Sprintf("Dispute %s finalized as %s (%s).", dp.DisputeID, dp.Status, dp.Reason)
+		case walletevents.DisputeAdjustmentPending, walletevents.DisputeAdjustmentCompleted:
+			m.Subject = fmt.Sprintf("Dispute adjustment %s: %s", dp.AdjustmentType, dp.DisputeID)
+			m.Body = fmt.Sprintf("Financial adjustment %s (%s) status: %s.", dp.AdjustmentType, money(dp.Amount, dp.Currency), dp.FinancialStatus)
+		case walletevents.DisputeReconciliationRequired:
+			m.Subject = fmt.Sprintf("Dispute requires reconciliation: %s", dp.DisputeID)
+			m.Body = fmt.Sprintf("Dispute %s (%s) flagged for operational reconciliation (%s).", dp.DisputeID, money(dp.Amount, dp.Currency), dp.Reason)
+		}
 	default:
 		return m, false, nil
 	}

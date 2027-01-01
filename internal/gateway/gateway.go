@@ -156,6 +156,12 @@ func New(cfg Config) http.Handler {
 	mux.Handle("/v1/admin/approval-worker/", private(checkoutTimeout, walletProxy))
 	mux.Handle("/v1/admin/merchants/", private(walletTimeout, walletProxy))
 
+	// Milestone 8: Disputes & Chargeback Management.
+	mux.Handle("/v1/disputes", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/disputes/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/disputes/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/dispute-worker/", private(checkoutTimeout, walletProxy))
+
 	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
 	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
 
@@ -224,7 +230,8 @@ func limitBody(n int64) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := n
-			if r.Method == http.MethodPost && strings.TrimSuffix(r.URL.Path, "/") == "/v1/assets" {
+			pTrim := strings.TrimSuffix(r.URL.Path, "/")
+			if r.Method == http.MethodPost && (pTrim == "/v1/assets" || (strings.HasPrefix(pTrim, "/v1/disputes/") && strings.HasSuffix(pTrim, "/evidence"))) {
 				limit = maxAssetUploadBody
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)

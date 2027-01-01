@@ -58,6 +58,9 @@ services:
       WALLET_ESCROW_LEASE_TTL: "30s"
       WALLET_APPROVAL_WORKER_EVERY: "15s"
       WALLET_APPROVAL_LEASE_TTL: "30s"
+      WALLET_DISPUTE_WORKER_EVERY: "15s"
+      WALLET_DISPUTE_LEASE_TTL: "30s"
+      DISPUTE_HIGH_VALUE_THRESHOLD_MINOR: "10000000"
     resources:
       requests: {cpu: 50m, memory: 32Mi}
       limits: {memory: 256Mi}

@@ -256,3 +256,70 @@ func TestMilestone7ApprovalRoutesAuthAndProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestMilestone8DisputeRoutesAuthAndProxy(t *testing.T) {
+	t.Parallel()
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	signer := auth.NewSigner(priv, 5*time.Minute)
+	token, _ := signer.Issue(uuid.New(), time.Now())
+
+	walletUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Proxied-Path", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(walletUpstream.Close)
+	wURL, _ := url.Parse(walletUpstream.URL)
+
+	gw := gateway.New(gateway.Config{
+		WalletAPI: wURL,
+		Verifier:  authn.NewVerifier(pub),
+		Redis:     testRedis(t),
+		IPLimit:   100,
+		UserLimit: 100,
+		Logger:    slog.New(slog.DiscardHandler),
+	})
+
+	id := uuid.NewString()
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{"POST", "/v1/disputes"},
+		{"GET", "/v1/disputes"},
+		{"GET", "/v1/disputes/deadlines"},
+		{"GET", "/v1/disputes/overdue"},
+		{"GET", "/v1/disputes/metrics"},
+		{"GET", "/v1/disputes/" + id},
+		{"POST", "/v1/disputes/" + id + "/assign"},
+		{"PATCH", "/v1/disputes/" + id + "/workflow"},
+		{"POST", "/v1/disputes/" + id + "/evidence"},
+		{"POST", "/v1/disputes/" + id + "/submission-packages"},
+		{"POST", "/v1/disputes/" + id + "/submit"},
+		{"POST", "/v1/disputes/" + id + "/resolve"},
+		{"POST", "/v1/disputes/" + id + "/withdraw"},
+		{"POST", "/v1/disputes/" + id + "/refund"},
+		{"GET", "/v1/admin/disputes/stuck-submissions"},
+		{"POST", "/v1/admin/disputes/reconcile"},
+		{"POST", "/v1/admin/dispute-worker/tick"},
+	}
+
+	for _, tc := range routes {
+		unauthReq := httptest.NewRequest(tc.method, tc.path, nil)
+		unauthReq.RemoteAddr = "198.51.100.14:1234"
+		unauthRR := httptest.NewRecorder()
+		gw.ServeHTTP(unauthRR, unauthReq)
+		if unauthRR.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s without token = %d, want 401", tc.method, tc.path, unauthRR.Code)
+		}
+
+		authReq := httptest.NewRequest(tc.method, tc.path, nil)
+		authReq.RemoteAddr = "198.51.100.14:1234"
+		authReq.Header.Set("Authorization", "Bearer "+token)
+		authRR := httptest.NewRecorder()
+		gw.ServeHTTP(authRR, authReq)
+		if authRR.Code != http.StatusOK || authRR.Header().Get("Proxied-Path") != tc.path {
+			t.Fatalf("%s %s authenticated proxy = %d path=%q, want 200 %q",
+				tc.method, tc.path, authRR.Code, authRR.Header().Get("Proxied-Path"), tc.path)
+		}
+	}
+}

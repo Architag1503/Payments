@@ -7,6 +7,7 @@ rule_files:
   - alerts-billing.yml
   - alerts-escrow.yml
   - alerts-approval.yml
+  - alerts-dispute.yml
 
 scrape_configs:
   # Our services, on the host. The gateway's metrics have a port of their own.

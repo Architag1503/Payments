@@ -53,6 +53,10 @@ type Config struct {
 	ApprovalWorkerEvery          time.Duration
 	ApprovalLeaseTTL             time.Duration
 	ApprovalHMACKey              string
+	DisputeWorkerEvery           time.Duration
+	DisputeLeaseTTL              time.Duration
+	DisputeClamAVAddr            string
+	DisputeHighValueMinor        int64
 	AuthURL                      string
 	CheckoutCSRFKey              string
 }
@@ -107,6 +111,10 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 		ApprovalWorkerEvery:   env.Duration("WALLET_APPROVAL_WORKER_EVERY", 15*time.Second),
 		ApprovalLeaseTTL:      env.Duration("WALLET_APPROVAL_LEASE_TTL", 30*time.Second),
 		ApprovalHMACKey:       env.String("WALLET_APPROVAL_HMAC_KEY", ""),
+		DisputeWorkerEvery:    env.Duration("WALLET_DISPUTE_WORKER_EVERY", 15*time.Second),
+		DisputeLeaseTTL:       env.Duration("WALLET_DISPUTE_LEASE_TTL", 30*time.Second),
+		DisputeClamAVAddr:     env.String("DISPUTE_CLAMAV_ADDR", ""),
+		DisputeHighValueMinor: int64(env.Int("DISPUTE_HIGH_VALUE_THRESHOLD_MINOR", 10000000)),
 		AuthURL:               env.String("WALLET_AUTH_URL", ""),
 		CheckoutCSRFKey:       env.String("WALLET_CHECKOUT_CSRF_KEY", ""),
 		Storage: storage.Config{
@@ -178,6 +186,12 @@ func loadConfig(env *config.Env, migrateOnly, verifyOnly bool) (Config, error) {
 	}
 	if c.ApprovalLeaseTTL < 5*time.Second {
 		env.Invalid("WALLET_APPROVAL_LEASE_TTL", "must be at least 5s")
+	}
+	if c.DisputeWorkerEvery < 2*time.Second {
+		env.Invalid("WALLET_DISPUTE_WORKER_EVERY", "must be at least 2s")
+	}
+	if c.DisputeLeaseTTL < 5*time.Second {
+		env.Invalid("WALLET_DISPUTE_LEASE_TTL", "must be at least 5s")
 	}
 	return c, env.Err()
 }

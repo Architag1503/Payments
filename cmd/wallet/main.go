@@ -23,6 +23,7 @@ import (
 	walletv1 "github.com/fiston-user/payments/gen/wallet/v1"
 	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/checkout"
+	"github.com/fiston-user/payments/internal/dispute"
 	"github.com/fiston-user/payments/internal/escrow"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/authn"
@@ -324,6 +325,28 @@ func main() {
 	approvalSvc.EnableWalletTransferApprovals(svc)
 	approvalHandler := approval.NewHandler(approvalSvc)
 
+	var disputeScanner dispute.MalwareScanner = dispute.UnavailableScanner{}
+	if strings.TrimSpace(cfg.DisputeClamAVAddr) != "" {
+		disputeScanner = dispute.ClamAVScanner{Addr: cfg.DisputeClamAVAddr}
+	}
+	disputeSvc := dispute.NewService(dispute.Config{
+		WalletStore:             store,
+		WalletService:           svc,
+		Providers:               providers,
+		Router:                  routingSvc,
+		Keys:                    keys,
+		Storage:                 objectStore,
+		MalwareScanner:          disputeScanner,
+		LeaseDuration:           cfg.DisputeLeaseTTL,
+		HighValueThresholdMinor: cfg.DisputeHighValueMinor,
+		Logger:                  logger,
+	})
+	disputeSvc.SetApprovalService(approvalSvc)
+	disputeSvc.SetEscrowHook(&disputeEscrowBridge{svc: escrowSvc})
+	disputeSvc.SetRefundHook(&disputeRefundBridge{svc: checkoutSvc})
+	checkoutSvc.SetDisputeHook(disputeSvc)
+	disputeHandler := dispute.NewHandler(disputeSvc)
+
 	api := http.NewServeMux()
 	handler.Register(api)
 	assets.Register(api)
@@ -332,6 +355,7 @@ func main() {
 	subHandler.RegisterAuthenticated(api)
 	escrowHandler.RegisterAuthenticated(api)
 	approvalHandler.RegisterAuthenticated(api)
+	disputeHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
 	checkoutHandler.RegisterPublicCheckout(mux)
@@ -430,6 +454,21 @@ func main() {
 				return sum, err
 			},
 		},
+		jobs.Job{
+			Name:  "dispute-worker",
+			Every: cfg.DisputeWorkerEvery,
+			Run: func(ctx context.Context) (any, error) {
+				dlSum, err := disputeSvc.ProcessDueDeadlines(ctx, 50)
+				if err != nil {
+					logger.WarnContext(ctx, "dispute deadline sweep failed", "err", err)
+				}
+				subSum, sErr := disputeSvc.ProcessDueSubmissions(ctx, "leader-dispute-worker", 25)
+				if sErr != nil {
+					logger.WarnContext(ctx, "dispute submission sweep failed", "err", sErr)
+				}
+				return map[string]any{"deadlines": dlSum, "submissions": subSum}, errors.Join(err, sErr)
+			},
+		},
 	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)
 	var leader sync.WaitGroup
@@ -452,7 +491,10 @@ func main() {
 				resp.Permanent = errors.Is(err, checkout.ErrPaymentNotFound) ||
 					errors.Is(err, checkout.ErrAmountMismatch) ||
 					errors.Is(err, escrow.ErrPayoutNotFound) ||
-					errors.Is(err, escrow.ErrRefundNotFound)
+					errors.Is(err, escrow.ErrRefundNotFound) ||
+					errors.Is(err, dispute.ErrDisputeNotFound) ||
+					errors.Is(err, dispute.ErrTransactionNotFound) ||
+					errors.Is(err, dispute.ErrAmountInvalid)
 				resp.Error = err.Error()
 			}
 		}
