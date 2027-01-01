@@ -101,6 +101,9 @@ var EventTypes = []string{
 	walletevents.DisputeAdjustmentPending,
 	walletevents.DisputeAdjustmentCompleted,
 	walletevents.DisputeReconciliationRequired,
+	walletevents.PaymentRefunded,
+	walletevents.BudgetThresholdReached,
+	walletevents.SavingsGoalCompleted,
 }
 
 var (

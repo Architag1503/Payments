@@ -58,6 +58,9 @@ func TestEscrowWebhookEventTypesRegistered(t *testing.T) {
 		walletevents.DisputeAdjustmentPending,
 		walletevents.DisputeAdjustmentCompleted,
 		walletevents.DisputeReconciliationRequired,
+		walletevents.PaymentRefunded,
+		walletevents.BudgetThresholdReached,
+		walletevents.SavingsGoalCompleted,
 	}
 	for _, ev := range required {
 		if !slices.Contains(EventTypes, ev) {

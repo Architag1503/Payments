@@ -329,6 +329,18 @@ Paynest extends `cmd/wallet` ([`internal/dispute`](internal/dispute/service.go))
 
 ---
 
+## Financial Intelligence, Categorization, Budgets & Savings Goals (Milestone 9)
+
+Paynest extends `cmd/wallet` ([`internal/intelligence`](internal/intelligence/types.go)), `notification`, `webhook`, `gateway`, and `checkout` pipelines with an event-driven financial analytics, deterministic categorization, budget alerting, and savings goals engine:
+
+- **Event-Driven Analytics Read Models & Strict Multi-Currency Accounting:** Consumes `WALLET` (`wallet.events.>`, including additive `wallet.payment.refunded.v1`) and `TRANSFER` (`transfer.events.>`) JetStream streams idempotently (`analytics_processed_events` + canonical `fact_key` deduplication) into `analytics_transaction_facts`, `analytics_daily_metrics`, `analytics_monthly_metrics`, and `analytics_category_spending` on the `reports` bulkhead pool without mutating the double-entry ledger. Isolates currencies strictly (`INR`, `USD`, `EUR`, `GBP`, `JPY`, `KWD`), preserves `pending`/`failed`/`self_transfer` exclusions, supports IANA timezones, DST/leap-year reporting periods, safe zero-denominator comparisons, optional point-in-time FX converted overviews (`analytics_fx_rates`), and formula-safe CSV/JSON exports.
+- **Deterministic Categorization & Sticky Overrides:** Seeds 19 system categories distinctly separated from accounting accounts alongside tenant custom categories (`DELETE` soft-archives cleanly), applying strict 5-tier precedence (`user_override > tenant_rule > verified_merchant > system_rule > optional opt-in redacted ai_classifier`) where user manual overrides remain sticky across rule updates and historical backfills.
+- **Budgets, Deduplicated Alerts & Savings Goals:** Supports monthly, weekly, and custom budgets with historical `budget_periods` snapshots, refund offsets, outbox-driven threshold notifications (`BudgetThresholdReached`, deduplicated via `UNIQUE (budget_period_id, threshold_pct)`), plus tracking-only vs real ledger-backed (`wallet.Service.Transfer`) savings goals (`SavingsGoalCompleted`) enforced by database check constraints.
+- **Resumable Historical Backfill, Reconciliation & Observability:** Runs non-locking keyset-paginated backfills (`dry_run` + cursor resume), reconciles read models against authoritative `payments`, `payment_refunds`, `payout_instructions`, and `analytics_daily_metrics` into `analytics_reconciliation_exceptions`, and ships Grafana dashboard [`financial-intelligence.json`](deploy/grafana/dashboards/financial-intelligence.json), Prometheus alerts [`alerts-intelligence.yml`](deploy/prometheus/alerts-intelligence.yml), OpenAPI [`openapi-milestone9.yaml`](api/openapi-milestone9.yaml), and k6 workload [`loadtest/intelligence.js`](loadtest/intelligence.js).
+- **API & Docs:** [`docs/milestone-9/`](docs/milestone-9/README.md) · [`api/openapi-milestone9.yaml`](api/openapi-milestone9.yaml) · [`api/intelligence.http`](api/intelligence.http) · [`deploy/prometheus/alerts-intelligence.yml`](deploy/prometheus/alerts-intelligence.yml) · [`loadtest/intelligence.js`](loadtest/intelligence.js)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):

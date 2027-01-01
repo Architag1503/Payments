@@ -69,7 +69,7 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 19},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 20},
 		{"auth", "AUTH_DATABASE_URL", "auth_app", 4},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
@@ -201,6 +201,10 @@ func TestNeonIntegration(t *testing.T) {
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_evidence_access_log", "DELETE FROM dispute_evidence_access_log")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_notes", "UPDATE dispute_notes SET body = 'x'")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_notes", "DELETE FROM dispute_notes")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE budget_alert_history", "UPDATE budget_alert_history SET delivery_status = 'SENT'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE budget_alert_history", "DELETE FROM budget_alert_history")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE savings_goal_contributions", "UPDATE savings_goal_contributions SET note = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE savings_goal_contributions", "DELETE FROM savings_goal_contributions")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
 
 	// Verify INR & provider_clearing system accounts plus Milestone 3-8 table schemas exist on Neon.
@@ -265,6 +269,29 @@ func TestNeonIntegration(t *testing.T) {
 		t.Fatalf("wallet Milestone 8 tables = %d, want 15 (err=%v)", m8Count, err)
 	}
 	t.Log("[PASS] Milestone 8 Neon dispute, chargeback, evidence, deadline & reconciliation tables + immutable grants verified")
+	var m9Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN (
+			'tenant_analytics_preferences', 'financial_categories', 'verified_merchant_classifications',
+			'categorization_rules', 'transaction_categories', 'analytics_processed_events',
+			'analytics_processing_checkpoints', 'analytics_transaction_facts', 'analytics_daily_metrics',
+			'analytics_monthly_metrics', 'analytics_category_spending', 'analytics_fx_rates',
+			'budget_profiles', 'budget_periods', 'budget_alert_history', 'savings_goals',
+			'savings_goal_contributions', 'analytics_backfill_jobs', 'analytics_reconciliation_runs',
+			'analytics_reconciliation_exceptions'
+		  )`,
+	).Scan(&m9Count); err != nil || m9Count != 20 {
+		t.Fatalf("wallet Milestone 9 tables = %d, want 20 (err=%v)", m9Count, err)
+	}
+	var sysCatCount int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM financial_categories WHERE is_system = true AND is_active = true`,
+	).Scan(&sysCatCount); err != nil || sysCatCount != 19 {
+		t.Fatalf("seeded system financial categories = %d, want 19 (err=%v)", sysCatCount, err)
+	}
+	t.Log("[PASS] Milestone 9 Neon financial intelligence tables, 19 default categories & append-only grants verified")
 	var whInCount int
 	if err := pools["webhook"].QueryRow(ctx, `
 		SELECT count(*)::int FROM information_schema.tables

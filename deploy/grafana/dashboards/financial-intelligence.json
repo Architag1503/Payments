@@ -1,0 +1,93 @@
+{
+  "uid": "paynest-financial-intelligence",
+  "title": "Paynest — Financial Intelligence & Budgeting (Milestone 9)",
+  "refresh": "10s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "title": "Analytics Events Processed / sec",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+      "targets": [{
+        "legendFormat": "{{stream}} ({{status}})",
+        "expr": "sum by (stream, status) (rate(paynest_analytics_events_processed_total[1m]))"
+      }]
+    },
+    {
+      "title": "Projection Consumer Lag (seconds)",
+      "type": "timeseries",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{
+        "legendFormat": "{{stream}}",
+        "expr": "max by (stream) (paynest_analytics_consumer_lag_seconds)"
+      }]
+    },
+    {
+      "title": "Analytics Query Latency P95 (s)",
+      "type": "timeseries",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [{
+        "legendFormat": "{{endpoint}}",
+        "expr": "histogram_quantile(0.95, sum by (le, endpoint) (rate(paynest_analytics_query_duration_seconds_bucket[5m])))"
+      }]
+    },
+    {
+      "title": "Categorization Decisions by Precedence Source",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 },
+      "targets": [{
+        "legendFormat": "{{source}}",
+        "expr": "sum by (source) (increase(paynest_analytics_categorizations_total[15m]))"
+      }]
+    },
+    {
+      "title": "Budget Alerts Emitted by Threshold",
+      "type": "timeseries",
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 },
+      "targets": [{
+        "legendFormat": "{{threshold}}%",
+        "expr": "sum by (threshold) (increase(paynest_analytics_budget_alerts_total[15m]))"
+      }]
+    },
+    {
+      "title": "Savings Contributions by Mode",
+      "type": "timeseries",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 },
+      "targets": [{
+        "legendFormat": "{{mode}}",
+        "expr": "sum by (mode) (increase(paynest_analytics_savings_contributions_total[15m]))"
+      }]
+    },
+    {
+      "title": "Backfill Throughput (facts)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 7 },
+      "targets": [{
+        "legendFormat": "{{outcome}}",
+        "expr": "sum by (outcome) (increase(paynest_analytics_backfill_facts_total[15m]))"
+      }]
+    },
+    {
+      "title": "Analytics Reconciliation Exceptions",
+      "type": "stat",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 7 },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      },
+      "targets": [{
+        "legendFormat": "{{mismatch_type}} ({{severity}})",
+        "expr": "sum by (mismatch_type, severity) (increase(paynest_analytics_reconciliation_exceptions_total[1h]))"
+      }]
+    }
+  ]
+}

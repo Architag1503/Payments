@@ -61,6 +61,7 @@ services:
       WALLET_DISPUTE_WORKER_EVERY: "15s"
       WALLET_DISPUTE_LEASE_TTL: "30s"
       DISPUTE_HIGH_VALUE_THRESHOLD_MINOR: "10000000"
+      WALLET_INTELLIGENCE_WORKER_EVERY: "1m"
     resources:
       requests: {cpu: 50m, memory: 32Mi}
       limits: {memory: 256Mi}

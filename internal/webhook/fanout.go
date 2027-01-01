@@ -75,7 +75,7 @@ func (f *FanOut) ConsumeWallet(ctx context.Context, js jetstream.JetStream) (jet
 	consumer, err := js.CreateOrUpdateConsumer(ctx, walletevents.Stream, jetstream.ConsumerConfig{
 		Durable:        "webhook-wallet",
 		Description:    "turns wallet payment, subscription, invoice, escrow, split, and payout events into webhook deliveries",
-		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>", "wallet.events.subscription.>", "wallet.events.invoice.>", "wallet.events.billing_cycle.>", "wallet.events.escrow.>", "wallet.events.split.>", "wallet.events.payout.>", "wallet.events.approval.>", "wallet.events.dispute.>"},
+		FilterSubjects: []string{"wallet.events.payment.>", "wallet.events.payment_link.>", "wallet.events.subscription.>", "wallet.events.invoice.>", "wallet.events.billing_cycle.>", "wallet.events.escrow.>", "wallet.events.split.>", "wallet.events.payout.>", "wallet.events.approval.>", "wallet.events.dispute.>", "wallet.events.budget.>", "wallet.events.savings_goal.>"},
 		DeliverPolicy:  jetstream.DeliverNewPolicy,
 		AckPolicy:      jetstream.AckExplicitPolicy,
 		AckWait:        30 * time.Second,
@@ -178,6 +178,24 @@ func (f *FanOut) fanOut(ctx context.Context, data []byte) (int64, error) {
 			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
 		}
 		targetUser = dp.MerchantID
+	case strings.HasPrefix(evt.Type, "wallet.budget."):
+		var bt walletevents.BudgetThresholdEvent
+		if err := json.Unmarshal(evt.Data, &bt); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = bt.TenantID
+	case strings.HasPrefix(evt.Type, "wallet.savings_goal."):
+		var sg walletevents.SavingsGoalEvent
+		if err := json.Unmarshal(evt.Data, &sg); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = sg.TenantID
+	case evt.Type == walletevents.PaymentRefunded:
+		var rf walletevents.PaymentRefundEvent
+		if err := json.Unmarshal(evt.Data, &rf); err != nil {
+			return 0, fmt.Errorf("%w: %s: %w", errUndecodable, evt.Type, err)
+		}
+		targetUser = rf.MerchantID
 	case strings.HasPrefix(evt.Type, "wallet.payment."):
 		var p walletevents.PaymentEvent
 		if err := json.Unmarshal(evt.Data, &p); err != nil {

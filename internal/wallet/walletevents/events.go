@@ -33,6 +33,10 @@ const (
 	PaymentCancelled      = "wallet.payment.cancelled.v1"
 	PaymentRetryScheduled = "wallet.payment.retry_scheduled.v1"
 	PaymentRecovered      = "wallet.payment.recovered.v1"
+	PaymentRefunded       = "wallet.payment.refunded.v1"
+
+	BudgetThresholdReached = "wallet.budget.threshold_reached.v1"
+	SavingsGoalCompleted   = "wallet.savings_goal.completed.v1"
 
 	SubscriptionCreated     = "wallet.subscription.created.v1"
 	SubscriptionActivated   = "wallet.subscription.activated.v1"
@@ -336,4 +340,50 @@ type DisputeEvent struct {
 	AdjustmentType     string     `json:"adjustment_type,omitempty"`
 	Reason             string     `json:"reason,omitempty"`
 	CorrelationID      string     `json:"correlation_id,omitempty"`
+}
+
+// PaymentRefundEvent is emitted when a checkout payment refund settles.
+type PaymentRefundEvent struct {
+	RefundID          uuid.UUID  `json:"refund_id"`
+	PaymentID         uuid.UUID  `json:"payment_id"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	CustomerID        *uuid.UUID `json:"customer_id,omitempty"`
+	DestinationType   string     `json:"destination_type"`
+	Amount            int64      `json:"amount"`
+	Currency          string     `json:"currency"`
+	ProviderCode      string     `json:"provider_code"`
+	ProviderRefundRef string     `json:"provider_refund_ref,omitempty"`
+	Status            string     `json:"status"`
+	Reason            string     `json:"reason,omitempty"`
+}
+
+// BudgetThresholdEvent is emitted asynchronously via outbox when a budget crosses
+// a configured utilization alert threshold or exceeds 100%.
+type BudgetThresholdEvent struct {
+	AlertID          uuid.UUID  `json:"alert_id"`
+	BudgetID         uuid.UUID  `json:"budget_id"`
+	BudgetPeriodID   uuid.UUID  `json:"budget_period_id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	OwnerUserID      uuid.UUID  `json:"owner_user_id"`
+	BudgetName       string     `json:"budget_name"`
+	CategoryID       *uuid.UUID `json:"category_id,omitempty"`
+	ThresholdPct     int        `json:"threshold_pct"`
+	UtilizationBps   int64      `json:"utilization_bps"`
+	SpentMinor       int64      `json:"spent_minor"`
+	LimitAmountMinor int64      `json:"limit_amount_minor"`
+	Currency         string     `json:"currency"`
+	PeriodStart      time.Time  `json:"period_start"`
+	PeriodEnd        time.Time  `json:"period_end"`
+}
+
+// SavingsGoalEvent is emitted when a savings goal reaches completion.
+type SavingsGoalEvent struct {
+	GoalID             uuid.UUID `json:"goal_id"`
+	TenantID           uuid.UUID `json:"tenant_id"`
+	OwnerUserID        uuid.UUID `json:"owner_user_id"`
+	Name               string    `json:"name"`
+	TargetAmountMinor  int64     `json:"target_amount_minor"`
+	CurrentAmountMinor int64     `json:"current_amount_minor"`
+	Currency           string    `json:"currency"`
+	Status             string    `json:"status"`
 }
