@@ -102,6 +102,25 @@ func TestComposePaymentEvents(t *testing.T) {
 	if err != nil || !ok || dmsg.UserID != merchantID || !contains(dmsg.Subject, "Evidence required for dispute") {
 		t.Fatalf("DisputeEvidenceRequested compose failed: %+v ok=%v err=%v", dmsg, ok, err)
 	}
+
+	bEvt, _ := events.New(walletevents.BudgetThresholdReached, pid, walletevents.BudgetThresholdEvent{
+		AlertID: pid, BudgetID: pid, BudgetPeriodID: pid, TenantID: customerID, OwnerUserID: customerID,
+		BudgetName: "Monthly Groceries", ThresholdPct: 75, UtilizationBps: 7600,
+		SpentMinor: 1520000, LimitAmountMinor: 2000000, Currency: "INR",
+	})
+	bmsg, ok, err := compose(bEvt)
+	if err != nil || !ok || bmsg.UserID != customerID || !contains(bmsg.Subject, "Budget alert (75%)") {
+		t.Fatalf("BudgetThresholdReached compose failed: %+v ok=%v err=%v", bmsg, ok, err)
+	}
+
+	gEvt, _ := events.New(walletevents.SavingsGoalCompleted, pid, walletevents.SavingsGoalEvent{
+		GoalID: pid, TenantID: customerID, OwnerUserID: customerID,
+		Name: "Emergency Fund", TargetAmountMinor: 10000000, CurrentAmountMinor: 10000000, Currency: "INR", Status: "COMPLETED",
+	})
+	gmsg, ok, err := compose(gEvt)
+	if err != nil || !ok || gmsg.UserID != customerID || !contains(gmsg.Subject, "Savings goal completed") {
+		t.Fatalf("SavingsGoalCompleted compose failed: %+v ok=%v err=%v", gmsg, ok, err)
+	}
 }
 
 func contains(s, sub string) bool { return len(s) >= len(sub) && (s == sub || indexStr(s, sub) >= 0) }

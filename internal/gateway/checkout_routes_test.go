@@ -63,6 +63,13 @@ func TestMilestone3GatewayRoutesAndSecurityHeaders(t *testing.T) {
 		{http.MethodGet, "/v1/routing/decisions"},
 		{http.MethodGet, "/v1/routing/analytics"},
 		{http.MethodGet, "/v1/payments/" + uuid.NewString() + "/routing"},
+		{http.MethodGet, "/v1/analytics/overview"},
+		{http.MethodGet, "/v1/categories"},
+		{http.MethodGet, "/v1/transactions/" + uuid.NewString() + "/category"},
+		{http.MethodGet, "/v1/categorization/rules"},
+		{http.MethodPost, "/v1/budgets"},
+		{http.MethodPost, "/v1/savings-goals"},
+		{http.MethodPost, "/v1/admin/analytics/reconcile"},
 	} {
 		rr := httptest.NewRecorder()
 		gw.ServeHTTP(rr, httptest.NewRequest(tc.method, tc.path, nil))
