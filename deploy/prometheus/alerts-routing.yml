@@ -1,0 +1,79 @@
+groups:
+  - name: paynest_smart_routing
+    rules:
+      - alert: ProviderFailureRateSpike
+        expr: |
+          (
+            sum by (provider) (rate(paynest_routing_provider_attempts_total{status=~"failed|timeout|unknown", failure_class!~"customer_declined|invalid_request"}[5m]))
+            /
+            clamp_min(sum by (provider) (rate(paynest_routing_provider_attempts_total[5m])), 0.01)
+          ) > 0.25
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sudden infrastructure failure-rate increase for provider {{ $labels.provider }}"
+          description: "Provider {{ $labels.provider }} non-customer error rate exceeded 25% over the last 5 minutes."
+
+      - alert: CircuitBreakerRepeatedlyOpening
+        expr: sum by (provider) (increase(paynest_provider_circuit_transitions_total{to="OPEN"}[15m])) >= 3
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit breaker repeatedly opening for provider {{ $labels.provider }}"
+          description: "Provider {{ $labels.provider }} circuit transitioned to OPEN 3 or more times in 15 minutes."
+
+      - alert: NoEligibleProviderEvents
+        expr: sum by (currency, method) (increase(paynest_routing_no_eligible_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No eligible provider available for {{ $labels.currency }}/{{ $labels.method }}"
+          description: "Payments were rejected because every provider was ineligible, disabled, or circuit-open."
+
+      - alert: HighUnknownPaymentOutcomes
+        expr: sum by (provider) (increase(paynest_routing_unknown_outcomes_total[10m])) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High ambiguous payment outcome count on {{ $labels.provider }}"
+          description: "Provider {{ $labels.provider }} had >=3 unknown timeout outcomes held in PROCESSING awaiting verification."
+
+      - alert: AbnormalRoutingDistribution
+        expr: |
+          (
+            sum by (provider) (rate(paynest_routing_decisions_total[15m]))
+            /
+            clamp_min(sum(rate(paynest_routing_decisions_total[15m])), 0.001)
+          ) > 0.95
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Abnormal single-provider routing concentration on {{ $labels.provider }}"
+          description: "Over 95% of routed payments hit {{ $labels.provider }} during the last 15m; check peer circuit health or policy configuration."
+
+      - alert: HighProviderLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, provider) (rate(paynest_routing_provider_latency_ms_bucket[5m]))
+          ) > 2500
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 provider latency on {{ $labels.provider }}"
+          description: "P95 upstream latency for {{ $labels.provider }} exceeded 2500 ms."
+
+      - alert: ReconciliationDiscrepancyDetected
+        expr: max(reconciliation_discrepancies) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ledger or payment reconciliation discrepancy detected"
+          description: "Wallet reconciliation job reported non-zero discrepancies."

@@ -1,0 +1,88 @@
+groups:
+  - name: paynest_recurring_billing
+    rules:
+      - alert: BillingSchedulerDownOrNoRuns
+        expr: |
+          (absent(job_runs_total{exported_job="billing-scheduler"}) and absent(job_runs_total{job="billing-scheduler"}))
+          or
+          (
+            (
+              sum(increase(job_runs_total{exported_job="billing-scheduler", status="succeeded"}[10m]))
+              or
+              sum(increase(job_runs_total{job="billing-scheduler", status="succeeded"}[10m]))
+            ) == 0
+          )
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Subscription billing scheduler has not completed recently"
+          description: "No successful billing-scheduler job run observed across wallet leader replicas in the last 10m."
+
+      - alert: BillingBacklogLagHigh
+        expr: max(paynest_billing_scheduler_lag_seconds) > 300
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Subscription billing backlog lag exceeded 5 minutes"
+          description: "Earliest due billing job has waited over 300s (current={{ $value }}s)."
+
+      - alert: ExpiredBillingWorkerLeases
+        expr: increase(paynest_billing_lease_recoveries_total[15m]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated expired billing worker leases recovered"
+          description: "3+ worker leases expired before job completion in 15m; check worker crashes or slow PSP calls."
+
+      - alert: UnexpectedDuplicateBillingAttemptsPrevented
+        expr: increase(paynest_billing_duplicate_prevented_total[15m]) >= 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated duplicate billing cycle/payment prevention triggers"
+          description: "Idempotency/fencing layers blocked >=10 duplicate billing executions in 15m."
+
+      - alert: HighRecurringPaymentFailureRate
+        expr: |
+          (
+            sum(rate(paynest_billing_cycles_total{outcome="failed"}[10m]))
+            /
+            clamp_min(sum(rate(paynest_billing_cycles_total{outcome=~"succeeded|failed"}[10m])), 0.01)
+          ) > 0.25
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Recurring billing cycle failure rate exceeded 25%"
+          description: "More than 25% of finalized billing cycles failed in the last 10m."
+
+      - alert: HighSubscriptionAmbiguousOutcomes
+        expr: sum(increase(paynest_subscription_ambiguous_outcomes_total[10m])) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Recurring charges stuck in AMBIGUOUS_PENDING reconciliation"
+          description: "3+ recurring payment attempts timed out with unknown upstream outcomes over 10m."
+
+      - alert: RetryQueueGrowth
+        expr: sum(increase(paynest_subscription_payment_retries_total{result="scheduled"}[15m])) > 25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Subscription dunning retry queue growing rapidly"
+          description: "More than 25 dunning retries were scheduled over the past 15m."
+
+      - alert: SubscriptionBillingReconciliationMismatch
+        expr: max(reconciliation_discrepancies) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Double-entry ledger or payment reconciliation discrepancy detected"
+          description: "Reconciliation detected ledger/payment mismatch requiring operator investigation."

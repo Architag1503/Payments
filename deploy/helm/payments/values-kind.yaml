@@ -8,6 +8,14 @@ services:
     public: {type: NodePort, nodePort: 30080}
     env:
       GATEWAY_IP_LIMIT: 1000 # k6 signs up its users from one address
+  wallet:
+    env:
+      SANDBOX_PROVIDER_ENABLED: "true"
+      SANDBOX_MULTI_PROVIDER_ENABLED: "true"
+  webhook:
+    env:
+      SANDBOX_PROVIDER_ENABLED: "true"
+      SANDBOX_MULTI_PROVIDER_ENABLED: "true"
   transfer:
     env:
       TRANSFER_RISK_MAX_COUNT: 1000 # and each one sends far more than five

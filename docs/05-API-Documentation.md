@@ -23,6 +23,14 @@ All external traffic enters through `gateway` (`http://localhost:8080`). Money a
 - `GET /v1/webhooks/deliveries?endpoint=...` — Inspect delivery attempts.
 - `POST /v1/webhooks/deliveries/{id}/replay` — Re-enqueue a failed/past delivery.
 
+### Milestone 3: Payment Links, Checkout & Reporting
+- `POST /v1/payment-links`, `GET /v1/payment-links`, `GET /v1/payment-links/{id}`, `PATCH /v1/payment-links/{id}`, `POST /v1/payment-links/{id}/deactivate`, `GET /v1/payment-links/{id}/payments` — Merchant Payment Link lifecycle.
+- `POST /v1/checkout/sessions`, `GET /v1/checkout/sessions/{id}`, `GET /v1/checkout/tokens/{token}`, `POST /v1/checkout/sessions/{id}/pay`, `POST /v1/checkout/tokens/{token}/pay` — Checkout session & atomic wallet / sandbox execution.
+- `GET /pay/{public_id}`, `GET /checkout/{session_token}` — Public lightweight Go server-rendered Hosted Checkout pages.
+- `GET /v1/payments`, `GET /v1/payments/{id}`, `GET /v1/payments/{id}/receipt`, `POST /v1/payments/{id}/verify`, `GET /v1/payments/report.csv`, `GET /v1/analytics/payments` — Payment details, receipts, verification, CSV export & analytics.
+- `POST /v1/webhooks/providers/{provider}` — Signed inbound provider webhook ingestion (no JWT; cryptographic signature required).
+- `GET /v1/webhooks/provider-events`, `POST /v1/webhooks/provider-events/{id}/replay` — Inbound provider webhook log & DLQ replay (`reviewer` role).
+
 ## Internal mTLS Routes (Never routed by Gateway)
 - `auth:9082` — `GET /internal/users/{id}` (`mtls.Allow("notification")`) returns user email.
 - `transfer:9083` — `POST /internal/transfers/{id}/approve` & `/reject` (`mtls.Allow("ops")` + JWT with `reviewer` role, recorded to `audit_log`).

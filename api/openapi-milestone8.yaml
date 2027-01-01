@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: Paynest Disputes & Chargeback Management API (Milestone 8)
+  version: 1.8.0
+  description: >
+    Production-grade dispute, card chargeback, private versioned evidence, provider
+    submission orchestration, durable deadline tracking, ledger financial adjustments,
+    and reconciliation APIs.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+
+security:
+  - BearerAuth: []
+
+paths:
+  /v1/disputes:
+    post:
+      summary: Create an internal customer or merchant dispute
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201": { description: Dispute created with immutable transaction snapshot }
+        "403": { description: Cross-tenant or permission denied }
+        "422": { description: Invalid amount, reason, or prohibited raw card credentials }
+    get:
+      summary: List disputes with merchant isolation and pagination
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: reason
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: payment_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25 }
+      responses:
+        "200": { description: Paginated disputes list }
+
+  /v1/disputes/deadlines:
+    get:
+      summary: List approaching non-terminal dispute deadlines
+      responses:
+        "200": { description: Deadlines sorted chronologically }
+
+  /v1/disputes/overdue:
+    get:
+      summary: List overdue active disputes
+      responses:
+        "200": { description: Overdue disputes }
+
+  /v1/disputes/metrics:
+    get:
+      summary: Retrieve aggregated operational dispute metrics
+      responses:
+        "200": { description: Operational counts and volume summary }
+
+  /v1/disputes/{id}:
+    get:
+      summary: Retrieve complete dispute detail, references, timeline, evidence, adjustments, and notes
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Dispute detail }
+        "404": { description: Dispute not found }
+
+  /v1/disputes/{id}/assign:
+    post:
+      summary: Assign an authorized reviewer to investigate the dispute
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Updated dispute assignee }
+
+  /v1/disputes/{id}/workflow:
+    patch:
+      summary: Transition investigation status (start_review, request_info, mark_ready)
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Updated dispute workflow state }
+
+  /v1/disputes/{id}/timeline:
+    get:
+      summary: Retrieve immutable dispute timeline events
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Timeline history }
+
+  /v1/disputes/{id}/notes:
+    post:
+      summary: Append an internal-only or merchant-visible investigation note
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "201": { description: Note recorded }
+
+  /v1/disputes/{id}/evidence/upload-url:
+    post:
+      summary: Request a short-lived private pre-signed upload target
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Short-lived upload URL & object key }
+
+  /v1/disputes/{id}/evidence:
+    post:
+      summary: Upload validated evidence binary (multipart or JSON base64) to private storage
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "201": { description: Validated, hashed evidence version stored privately }
+    get:
+      summary: List evidence items for dispute
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Evidence list }
+
+  /v1/disputes/{id}/evidence/{eid}/access:
+    get:
+      summary: Obtain a short-lived signed download URL and record audit log entry
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+        - $ref: "#/components/parameters/EvidenceID"
+      responses:
+        "200": { description: Short-lived signed URL & SHA-256 digest }
+
+  /v1/disputes/{id}/evidence/{eid}/review:
+    post:
+      summary: Approve or reject draft evidence prior to package assembly
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+        - $ref: "#/components/parameters/EvidenceID"
+      responses:
+        "200": { description: Evidence review recorded }
+
+  /v1/disputes/{id}/submission-packages:
+    post:
+      summary: Assemble an immutable versioned evidence package manifest with SHA-256 digest
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "201": { description: Package created }
+
+  /v1/disputes/{id}/submit:
+    post:
+      summary: Submit an assembled package through the provider adapter (or return 202 Approval Required)
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202": { description: Submission accepted/queued or gated pending M7 maker-checker approval }
+
+  /v1/disputes/{id}/resolve:
+    post:
+      summary: Resolve an internal dispute (rejected for provider/card disputes)
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Internal resolution recorded }
+
+  /v1/disputes/{id}/withdraw:
+    post:
+      summary: Concede/withdraw an eligible dispute (approval-gated when configured)
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200": { description: Dispute withdrawn }
+        "202": { description: Approval required before withdrawal }
+
+  /v1/disputes/{id}/refund:
+    post:
+      summary: Issue an explicit discretionary refund (gated by M7 approval & existing-refund checks)
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201": { description: Refund adjustment initiated }
+        "202": { description: Approval required }
+
+  /v1/disputes/{id}/adjustments:
+    get:
+      summary: List ledger financial adjustments associated with dispute
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+      responses:
+        "200": { description: Adjustments list }
+
+  /v1/disputes/{id}/adjustments/reverse:
+    post:
+      summary: Post a balanced compensating ledger reversal of a prior adjustment
+      parameters:
+        - $ref: "#/components/parameters/DisputeID"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201": { description: Compensating reversal posted }
+
+  /v1/admin/disputes/stuck-submissions:
+    get:
+      summary: List stuck/unknown provider submissions requiring operator triage
+      responses:
+        "200": { description: Stuck submissions list }
+
+  /v1/admin/disputes/reconcile:
+    post:
+      summary: Run provider-vs-internal dispute reconciliation and emit exception records
+      responses:
+        "200": { description: Reconciliation report }
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: EdDSA
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string }
+    DisputeID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EvidenceID:
+      name: eid
+      in: path
+      required: true
+      schema: { type: string, format: uuid }

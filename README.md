@@ -286,6 +286,49 @@ See the complete [Neon Setup & Operations Guide](docs/neon-setup.md) for detaile
 
 ---
 
+## Payment Links & Hosted Checkout (Milestone 3)
+
+Paynest includes native **Payment Links**, lightweight Go server-rendered **Hosted Checkout** (`/pay/{public_id}` & `/checkout/{session_token}`), atomic **Paynest Wallet** checkout payments, a vendor-neutral **Payment Provider Adapter & Deterministic Sandbox** (`internal/provider/sandbox`), **inbound/outbound Webhooks**, **leader-elected expiration jobs**, and **SQL merchant analytics** (`GET /v1/analytics/payments`, `GET /v1/payments/report.csv`).
+
+- **Supported Checkout Currencies:** `INR`, `USD`, `EUR`, `GBP`, `JPY` (integer minor units everywhere; zero float arithmetic).
+- **Schema Extensions:** `wallet` migrations `000012`–`000013` (`payment_links`, `checkout_sessions`, `payments`, `payment_state_events`, `provider_attempts`, `INR` & `provider_clearing` ledger accounts) and `webhook` migration `000002` (`provider_webhook_events`).
+- **API & Architecture Docs:** [`docs/milestone-3/`](docs/milestone-3/architecture-audit.md) · [`api/openapi-milestone3.yaml`](api/openapi-milestone3.yaml) · [`api/payment-links.http`](api/payment-links.http)
+
+---
+
+## Escrow & Split Payments (Milestone 6)
+
+Paynest extends the existing `wallet` service (`internal/escrow`), double-entry ledger, `checkout`, `routing`, `provider`, `webhook`, `notification`, and `gateway` pipelines with financial-grade escrow holds and multi-party split payouts without adding any microservice or parallel ledger:
+
+- **Escrow Lifecycle & Ledger Holds:** Formal state machine (`CREATED` -> `AWAITING_PAYMENT` -> `FUNDED` / `HELD` -> `PARTIALLY_RELEASED` / `RELEASED` / `PARTIALLY_REFUNDED` / `REFUNDED` / `DISPUTED` / `EXPIRED` / `CANCELLED` / `FAILED`) backed by dedicated system ledger accounts (`escrow_clearing`, `escrow_holds`, `refund_liability`, `beneficiary_payable`, `escrow_fees`) and non-spendable hold accounting (`GET /v1/wallets/{id}/escrow-balance`).
+- **Deterministic Split Allocation Engine:** Rational `math/big` calculation supporting percentage (`bps` and exact decimals), fixed minor units, mixed allocations, platform fees, configurable remainder policies (`first_priority`, `largest_share`, `designated_beneficiary`, `merchant`, `exact_match`), and immutable split configuration versions & historical allocation snapshots (`internal/escrow/split.go`).
+- **Capability-Gated Provider & Payout Orchestration:** Explicit capability checks (`SupportsDelayedCapture`, `SupportsPartialCapture`, `SupportsPayouts`, `SupportsPayoutStatusLookup`, `SupportsPayoutReversal`), pre-retry upstream status verification on ambiguous timeouts (`UNKNOWN`), fencing-token worker lease recovery, idempotency keys, and full 7-check ledger reconciliation.
+- **API & Docs:** [`docs/milestone-6/`](docs/milestone-6/completion-report.md) · [`api/openapi-milestone6.yaml`](api/openapi-milestone6.yaml) · [`api/escrow-split.http`](api/escrow-split.http) · [`deploy/prometheus/alerts-escrow.yml`](deploy/prometheus/alerts-escrow.yml) · [`scripts/milestone6-demo.ps1`](scripts/milestone6-demo.ps1)
+
+---
+
+## Approval Workflow & Maker-Checker Controls (Milestone 7)
+
+Paynest extends `cmd/wallet` ([`internal/approval`](internal/approval/service.go)) with configurable, enterprise maker-checker governance across refunds, escrow releases/refunds, split configuration changes, beneficiary payouts, wallet transfers, subscriptions, and policy activations:
+
+- **Versioned Policy Engine & State Machine:** Sequential and parallel multi-level stages, currency-explicit minor-unit thresholds, deterministic priority matching, immutable policy version snapshots (`policy_version_id`), and strict 12-state transitions (`DRAFT` -> `PENDING_APPROVAL` -> `IN_REVIEW` -> `APPROVED` -> `EXECUTION_QUEUED` -> `EXECUTING` -> `EXECUTION_SUCCEEDED` / `EXECUTION_FAILED` / `EXECUTION_REQUIRES_REVIEW`).
+- **Live Server-Side RBAC & Tamper Protection:** Per-merchant memberships (`merchant_memberships`) and suspension controls (`merchant_controls`) checked live on every decision and dispatch, canonical SHA-256 + HMAC snapshot verification (`WALLET_APPROVAL_HMAC_KEY`), separation of duties (blocking maker self-approval, beneficiary self-approval, policy-creator self-activation, self-privilege escalation, and service account approvals), and time-bounded delegations inheriting maker-checker rules.
+- **Durable Execution & Standalone Payment Refunds:** Worker lease recovery with monotonic fencing tokens (`approval-worker`), auto-expiry and escalation sweeps, outbox-backed notifications and webhooks, and standalone checkout refunds (`POST /v1/payments/{id}/refund`, `payment_refunds` reconciled in `refund_liability`).
+- **API & Docs:** [`docs/milestone-7/`](docs/milestone-7/completion-report.md) · [`api/openapi-milestone7.yaml`](api/openapi-milestone7.yaml) · [`api/approvals.http`](api/approvals.http) · [`deploy/prometheus/alerts-approval.yml`](deploy/prometheus/alerts-approval.yml) · [`scripts/milestone7-demo.ps1`](scripts/milestone7-demo.ps1)
+
+---
+
+## Disputes & Chargeback Management (Milestone 8)
+
+Paynest extends `cmd/wallet` ([`internal/dispute`](internal/dispute/service.go)), double-entry ledger, `checkout`, `escrow`, `approval`, `webhook`, `notification`, and `gateway` pipelines with a full-lifecycle financial dispute & chargeback engine:
+
+- **Dispute Categories & Strict State Machine:** Separates `internal_dispute`, `provider_dispute`, and `card_chargeback` across 18 validated states (`OPEN`, `UNDER_REVIEW`, `EVIDENCE_REQUIRED`, `READY_FOR_SUBMISSION`, `SUBMITTED`, `WON`, `LOST`, `PARTIALLY_WON`, `WITHDRAWN`, `CLOSED`, `EXPIRED`, `REQUIRES_RECONCILIATION`) with strict external outcome provenance enforcement (`outcome_source`).
+- **Private Versioned Evidence & Fenced Submissions:** Validates magic bytes & rejects executables (`MZ`/`ELF`/`#/`/`<script`/`<svg`), computes SHA-256 checksums, supports optional ClamAV TCP streaming (`DISPUTE_CLAMAV_ADDR`, transparently reporting `skipped_unavailable` when unconfigured), stores files in private object storage (`STORAGE_BUCKET`), audits every access (`dispute_evidence_access_log`), locks submitted evidence packages (`package_version` + `manifest_sha256`), and verifies upstream status before retrying `UNKNOWN` submission timeouts.
+- **Double-Entry Financial Impact & Reconciliation:** Tracks temporary withholds (`dispute_withheld`), confirmed losses (`chargeback_loss` / `provider_clearing` without double-debiting withheld funds), explicit fees (`dispute_fee_expense`), separated `WON` vs `RETURN_PENDING`/`RETURNED` settlements, compensating reversals, 4 continuous ledger reconciliation invariants, M7 maker-checker gating (`dispute.*`), escrow dispute holds, and Prometheus alert rules (`deploy/prometheus/alerts-dispute.yml`).
+- **API & Docs:** [`docs/milestone-8/`](docs/milestone-8/completion-report.md) · [`api/openapi-milestone8.yaml`](api/openapi-milestone8.yaml) · [`api/disputes.http`](api/disputes.http) · [`deploy/prometheus/alerts-dispute.yml`](deploy/prometheus/alerts-dispute.yml) · [`scripts/milestone8-demo.ps1`](scripts/milestone8-demo.ps1)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):

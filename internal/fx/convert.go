@@ -14,6 +14,7 @@ import (
 var exponents = map[string]int{
 	"EUR": 2,
 	"GBP": 2,
+	"INR": 2,
 	"JPY": 0,
 	"KWD": 3,
 	"USD": 2,

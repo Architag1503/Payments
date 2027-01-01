@@ -1,0 +1,109 @@
+# Milestone 3: Payment Links & Hosted Checkout (INR 2,500 E2E)
+@baseUrl = http://localhost:8080
+@password = correct horse battery staple
+@merchantToken = {{merchantLogin.response.body.access_token}}
+@customerToken = {{customerLogin.response.body.access_token}}
+@linkId = {{link.response.body.id}}
+@linkPublicId = {{link.response.body.public_id}}
+@sessionId = {{session.response.body.session.id}}
+@sessionToken = {{session.response.body.session_token}}
+
+### 1. Register & Log in Merchant
+POST {{baseUrl}}/v1/auth/register
+Content-Type: application/json
+
+{"email": "merchant-inr@example.com", "password": "{{password}}"}
+
+###
+# @name merchantLogin
+POST {{baseUrl}}/v1/auth/login
+Content-Type: application/json
+
+{"email": "merchant-inr@example.com", "password": "{{password}}"}
+
+### 2. Merchant opens INR Wallet
+# @name merchantWallet
+POST {{baseUrl}}/v1/wallets
+Authorization: Bearer {{merchantToken}}
+Content-Type: application/json
+
+{"currency": "INR"}
+
+### 3. Merchant creates Payment Link for INR 2,500 (250000 minor units)
+# @name link
+POST {{baseUrl}}/v1/payment-links
+Authorization: Bearer {{merchantToken}}
+Idempotency-Key: {{$guid}}
+Content-Type: application/json
+
+{
+  "amount": 250000,
+  "currency": "INR",
+  "title": "Paynest Enterprise License",
+  "description": "Annual platform invoice",
+  "reusable": false,
+  "expires_at": "2027-01-15T12:00:00Z"
+}
+
+### 4. Register & Fund Customer INR Wallet (INR 5,000)
+POST {{baseUrl}}/v1/auth/register
+Content-Type: application/json
+
+{"email": "buyer-inr@example.com", "password": "{{password}}"}
+
+###
+# @name customerLogin
+POST {{baseUrl}}/v1/auth/login
+Content-Type: application/json
+
+{"email": "buyer-inr@example.com", "password": "{{password}}"}
+
+###
+# @name customerWallet
+POST {{baseUrl}}/v1/wallets
+Authorization: Bearer {{customerToken}}
+Content-Type: application/json
+
+{"currency": "INR"}
+
+###
+POST {{baseUrl}}/v1/wallets/{{customerWallet.response.body.id}}/deposits
+Authorization: Bearer {{customerToken}}
+Idempotency-Key: {{$guid}}
+Content-Type: application/json
+
+{"amount": 500000, "currency": "INR"}
+
+### 5. Create Checkout Session
+# @name session
+POST {{baseUrl}}/v1/checkout/sessions
+Idempotency-Key: {{$guid}}
+Content-Type: application/json
+
+{
+  "payment_link_public_id": "{{linkPublicId}}",
+  "customer_email": "buyer-inr@example.com"
+}
+
+### 6. Open Hosted Checkout Page in Browser
+GET {{baseUrl}}/checkout/{{sessionToken}}
+
+### 7. Pay Session Atomically with Customer Paynest Wallet
+# @name walletPay
+POST {{baseUrl}}/v1/checkout/sessions/{{sessionId}}/pay
+Authorization: Bearer {{customerToken}}
+Idempotency-Key: {{$guid}}
+Content-Type: application/json
+
+{
+  "payment_method": "paynest_wallet",
+  "wallet_id": "{{customerWallet.response.body.id}}"
+}
+
+### 8. Inspect Merchant Analytics & CSV Report
+GET {{baseUrl}}/v1/analytics/payments
+Authorization: Bearer {{merchantToken}}
+
+###
+GET {{baseUrl}}/v1/payments/report.csv
+Authorization: Bearer {{merchantToken}}

@@ -23,6 +23,8 @@ import (
 	"github.com/fiston-user/payments/internal/platform/natsx"
 	"github.com/fiston-user/payments/internal/platform/postgres"
 	"github.com/fiston-user/payments/internal/platform/telemetry"
+	"github.com/fiston-user/payments/internal/provider"
+	"github.com/fiston-user/payments/internal/provider/sandbox"
 	"github.com/fiston-user/payments/internal/webhook"
 	"github.com/fiston-user/payments/internal/webhook/webhookdb"
 	"github.com/nats-io/nats.go/jetstream"
@@ -144,10 +146,32 @@ func main() {
 	mux.Handle("GET /metrics", promhttp.Handler())
 
 	// The webhook API, where every route needs an access token.
+	providers := provider.NewRegistry()
+	if cfg.SandboxEnabled {
+		names := sandbox.RegisterConfigured(providers, sandbox.MultiProviderOptions{
+			PrimarySecret: cfg.SandboxWebhookSecret,
+			ProviderSecrets: map[string]string{
+				"sandbox_a": cfg.SandboxAWebhookSecret,
+				"sandbox_b": cfg.SandboxBWebhookSecret,
+				"sandbox_c": cfg.SandboxCWebhookSecret,
+			},
+			MultiProvider: cfg.SandboxMultiEnabled,
+		})
+		logger.Info("registered sandbox webhook verifiers", "providers", names)
+	}
+	dispatcher := webhook.NewNATSProviderDispatcher(nc)
+	providerWorker := webhook.NewProviderWorker(q, dispatcher, logger)
+	providerInbound := webhook.NewProviderInboundHandler(q, providers, providerWorker.Wake, logger)
+
 	api := http.NewServeMux()
 	webhook.NewAPI(q, production, worker.Wake).Register(api)
+	adminMux := http.NewServeMux()
+	providerInbound.RegisterAdmin(adminMux)
+	api.Handle("/v1/webhooks/provider-events", authn.RequireAnyRole("admin", "reviewer")(httpx.Routes(adminMux)))
+	api.Handle("/v1/webhooks/provider-events/", authn.RequireAnyRole("admin", "reviewer")(httpx.Routes(adminMux)))
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
+	providerInbound.RegisterPublic(mux)
 
 	mux.HandleFunc("/", httpx.NotFound)
 
@@ -166,16 +190,31 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Transfer events become deliveries, and the worker sends them. It has a
-	// context of its own: it keeps sending while the server drains.
-	cc, err := webhook.NewFanOut(q, worker.Wake, logger).Consume(ctx, js)
+	// Transfer and wallet payment events become deliveries, and the worker sends them.
+	fanOut := webhook.NewFanOut(q, worker.Wake, logger)
+	cc, err := fanOut.Consume(ctx, js)
 	if err != nil {
 		logger.Error("consume", "err", err)
 		os.Exit(1)
 	}
+	var walletCCMu sync.Mutex
+	var walletCC jetstream.ConsumeContext
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	wg.Go(func() { worker.Run(workerCtx) })
+	wg.Go(func() { providerWorker.Run(workerCtx) })
+	wg.Go(func() {
+		wcc, err := fanOut.ConsumeWallet(ctx, js)
+		if err != nil {
+			if ctx.Err() == nil {
+				logger.Warn("consume wallet stream", "err", err)
+			}
+			return
+		}
+		walletCCMu.Lock()
+		walletCC = wcc
+		walletCCMu.Unlock()
+	})
 
 	go func() {
 		logger.Info("webhook service listening", "addr", srv.Addr)
@@ -201,6 +240,13 @@ func main() {
 	// finishes its batch, and stops.
 	cc.Drain()
 	<-cc.Closed()
+	walletCCMu.Lock()
+	wcc := walletCC
+	walletCCMu.Unlock()
+	if wcc != nil {
+		wcc.Drain()
+		<-wcc.Closed()
+	}
 	stopWorker()
 	wg.Wait()
 	logger.Info("consumer and worker stopped")

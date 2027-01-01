@@ -1,0 +1,74 @@
+groups:
+  - name: paynest_dispute_chargeback_management
+    rules:
+      - alert: DisputeEvidenceDeadlineApproaching
+        expr: sum(increase(paynest_dispute_deadlines_events_total{event_type="warning_sent"}[30m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dispute evidence or review deadlines approaching"
+          description: "{{ $value }} dispute deadline warnings fired in the last 30 minutes; check approaching deadline queue."
+
+      - alert: DisputeDeadlinesExpiredOverdue
+        expr: sum(increase(paynest_dispute_deadlines_events_total{event_type=~"expired|escalated"}[15m])) >= 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Multiple dispute deadlines expired or escalated overdue"
+          description: "{{ $value }} dispute deadlines escalated or expired in 15m."
+
+      - alert: DisputeEvidenceSubmissionFailures
+        expr: sum(increase(paynest_dispute_evidence_submissions_total{status=~"failed|unknown|requires_reconciliation"}[15m])) >= 2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dispute evidence submission failures or unknown provider outcomes"
+          description: "{{ $value }} dispute evidence submissions entered failed, unknown, or reconciliation state."
+
+      - alert: DisputeReconciliationMismatchesDetected
+        expr: sum(increase(paynest_dispute_reconciliation_mismatches_total[30m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Provider-vs-internal dispute reconciliation mismatches detected"
+          description: "Dispute reconciliation detected {{ $value }} discrepancies (status, fee, settlement, duplicate debit, or balance shortage)."
+
+      - alert: DisputeChargebackVolumeSpike
+        expr: sum(increase(paynest_disputes_created_total{category=~"card_chargeback|provider_dispute"}[1h])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated inbound provider dispute or card chargeback rate"
+          description: "{{ $value }} provider disputes / chargebacks created in the last hour."
+
+      - alert: DisputeWorkerDownOrStalled
+        expr: |
+          (absent(job_runs_total{exported_job="dispute-worker"}) and absent(job_runs_total{job="dispute-worker"}))
+          or
+          (
+            (
+              sum(increase(job_runs_total{exported_job="dispute-worker", status="succeeded"}[5m]))
+              or
+              sum(increase(job_runs_total{job="dispute-worker", status="succeeded"}[5m]))
+            ) == 0
+          )
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dispute deadline and submission recovery worker stalled"
+          description: "No successful dispute-worker sweep completed in the last 5 minutes."
+
+      - alert: DisputeSecurityDenialsSpike
+        expr: sum(increase(paynest_dispute_security_denials_total[15m])) >= 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Spike in dispute RBAC, cross-tenant, or raw-credential denials"
+          description: "{{ $value }} security rejections occurred across dispute endpoints in 15m."

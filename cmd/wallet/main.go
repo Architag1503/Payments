@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,12 +14,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/fiston-user/payments/db"
 	walletv1 "github.com/fiston-user/payments/gen/wallet/v1"
+	"github.com/fiston-user/payments/internal/approval"
+	"github.com/fiston-user/payments/internal/checkout"
+	"github.com/fiston-user/payments/internal/dispute"
+	"github.com/fiston-user/payments/internal/escrow"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/authn"
 	"github.com/fiston-user/payments/internal/platform/config"
@@ -35,8 +42,15 @@ import (
 	"github.com/fiston-user/payments/internal/platform/redis"
 	"github.com/fiston-user/payments/internal/platform/storage"
 	"github.com/fiston-user/payments/internal/platform/telemetry"
+	"github.com/fiston-user/payments/internal/provider"
+	"github.com/fiston-user/payments/internal/provider/sandbox"
+	"github.com/fiston-user/payments/internal/routing"
+	"github.com/fiston-user/payments/internal/subscription"
 	"github.com/fiston-user/payments/internal/wallet"
 	"github.com/fiston-user/payments/internal/wallet/walletevents"
+	"github.com/fiston-user/payments/internal/webhook"
+	"github.com/google/uuid"
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/grpc/credentials"
@@ -214,15 +228,141 @@ func main() {
 	})
 	keys := idempotency.NewStore(pool, rdb)
 	handler := wallet.NewHandler(svc, keys)
-	assets := wallet.NewAssetHandler(wallet.NewAssetService(pool, objectStore))
+	assetSvc := wallet.NewAssetService(pool, objectStore)
+	assets := wallet.NewAssetHandler(assetSvc)
+
+	providers := provider.NewRegistry()
+	if cfg.SandboxEnabled {
+		names := sandbox.RegisterConfigured(providers, sandbox.MultiProviderOptions{
+			PrimarySecret: cfg.SandboxWebhookSecret,
+			ProviderSecrets: map[string]string{
+				"sandbox_a": cfg.SandboxAWebhookSecret,
+				"sandbox_b": cfg.SandboxBWebhookSecret,
+				"sandbox_c": cfg.SandboxCWebhookSecret,
+			},
+			MultiProvider: cfg.SandboxMultiEnabled,
+		})
+		logger.Info("registered sandbox payment providers", "providers", names)
+	}
+	provEnv := provider.EnvironmentSandbox
+	if cfg.Env == "production" {
+		provEnv = provider.EnvironmentProduction
+	}
+	routingSvc := routing.NewService(routing.Config{
+		Pool:                    pool,
+		Redis:                   rdb,
+		Registry:                providers,
+		Environment:             provEnv,
+		WindowLabel:             cfg.RoutingWindowLabel,
+		DisableMerchantPolicies: !cfg.RoutingAllowMerchantPolicies,
+		Logger:                  logger,
+	})
+	syncCtx, syncCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	if err := routingSvc.SyncFromRegistryAndDB(syncCtx); err != nil {
+		syncCancel()
+		logger.Error("sync routing providers and capabilities", "err", err)
+		os.Exit(1)
+	}
+	syncCancel()
+	routingHandler := routing.NewHandler(routingSvc)
+
+	var walletAuth checkout.WalletAuthenticator
+	if cfg.AuthURL != "" {
+		walletAuth = &httpWalletAuthenticator{baseURL: strings.TrimRight(cfg.AuthURL, "/"), verifier: verifier}
+	}
+	checkoutSvc := checkout.NewService(checkout.Config{
+		WalletStore:         store,
+		WalletService:       svc,
+		Keys:                keys,
+		Providers:           providers,
+		Router:              routingSvc,
+		Assets:              assetSvc,
+		Authenticator:       walletAuth,
+		PublicBaseURL:       cfg.PublicBaseURL,
+		SessionTTL:          cfg.CheckoutSessionTTL,
+		StalePaymentTimeout: cfg.StalePaymentTimeout,
+		CSRFKey:             []byte(cfg.CheckoutCSRFKey),
+		Logger:              logger,
+	})
+	checkoutHandler := checkout.NewHandler(checkoutSvc, verifier)
+
+	subSvc := subscription.NewService(subscription.Config{
+		WalletStore:   store,
+		WalletService: svc,
+		Checkout:      checkoutSvc,
+		Providers:     providers,
+		Router:        routingSvc,
+		Keys:          keys,
+		LeaseDuration: cfg.BillingLeaseTTL,
+		Logger:        logger,
+	})
+	checkoutSvc.SetSubscriptionHook(subSvc)
+	subHandler := subscription.NewHandler(subSvc)
+
+	escrowSvc := escrow.NewService(escrow.Config{
+		WalletStore:   store,
+		WalletService: svc,
+		Checkout:      checkoutSvc,
+		Providers:     providers,
+		Router:        routingSvc,
+		Keys:          keys,
+		LeaseDuration: cfg.EscrowLeaseTTL,
+		Logger:        logger,
+	})
+	checkoutSvc.SetEscrowHook(escrowSvc)
+	escrowHandler := escrow.NewHandler(escrowSvc)
+
+	approvalSvc := approval.NewService(approval.Config{
+		WalletStore:   store,
+		Keys:          keys,
+		HMACKey:       []byte(cfg.ApprovalHMACKey),
+		LeaseDuration: cfg.ApprovalLeaseTTL,
+		Logger:        logger,
+	})
+	checkoutSvc.SetApprovalService(approvalSvc)
+	subSvc.SetApprovalService(approvalSvc)
+	escrowSvc.SetApprovalService(approvalSvc)
+	approvalSvc.EnableWalletTransferApprovals(svc)
+	approvalHandler := approval.NewHandler(approvalSvc)
+
+	var disputeScanner dispute.MalwareScanner = dispute.UnavailableScanner{}
+	if strings.TrimSpace(cfg.DisputeClamAVAddr) != "" {
+		disputeScanner = dispute.ClamAVScanner{Addr: cfg.DisputeClamAVAddr}
+	}
+	disputeSvc := dispute.NewService(dispute.Config{
+		WalletStore:             store,
+		WalletService:           svc,
+		Providers:               providers,
+		Router:                  routingSvc,
+		Keys:                    keys,
+		Storage:                 objectStore,
+		MalwareScanner:          disputeScanner,
+		LeaseDuration:           cfg.DisputeLeaseTTL,
+		HighValueThresholdMinor: cfg.DisputeHighValueMinor,
+		Logger:                  logger,
+	})
+	disputeSvc.SetApprovalService(approvalSvc)
+	disputeSvc.SetEscrowHook(&disputeEscrowBridge{svc: escrowSvc})
+	disputeSvc.SetRefundHook(&disputeRefundBridge{svc: checkoutSvc})
+	checkoutSvc.SetDisputeHook(disputeSvc)
+	disputeHandler := dispute.NewHandler(disputeSvc)
+
 	api := http.NewServeMux()
 	handler.Register(api)
 	assets.Register(api)
+	checkoutHandler.RegisterAuthenticated(api)
+	routingHandler.RegisterAuthenticated(api)
+	subHandler.RegisterAuthenticated(api)
+	escrowHandler.RegisterAuthenticated(api)
+	approvalHandler.RegisterAuthenticated(api)
+	disputeHandler.RegisterAuthenticated(api)
 	api.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/v1/", verifier.Require(httpx.Routes(api)))
+	checkoutHandler.RegisterPublicCheckout(mux)
 	// Reports for finance, over mTLS: only our back office's tools may fetch them.
 	internal := http.NewServeMux()
 	handler.RegisterInternal(internal)
+	internal.Handle("POST /internal/payments/provider-events", httpx.HandlerFunc(checkoutSvc.HandleProviderWebhookHTTP))
 	internal.HandleFunc("/", httpx.NotFound)
 	mux.Handle("/internal/", mtls.Allow("ops")(httpx.Routes(internal)))
 	// Go's profiler, for our ops tools: over mTLS, on the internal port.
@@ -276,15 +416,96 @@ func main() {
 	// Scheduled jobs: every replica campaigns, and only the leader runs them.
 	// They stop the moment we're asked to, so another replica takes over while
 	// we drain.
-	runner := jobs.NewRunner(pool, logger, jobs.Job{
-		Name:  "reconcile",
-		Every: cfg.ReconcileEvery,
-		At:    cfg.ReconcileAt,
-		Run:   wallet.ReconcileJob(store, logger),
-	})
+	runner := jobs.NewRunner(pool, logger,
+		jobs.Job{
+			Name:  "reconcile",
+			Every: cfg.ReconcileEvery,
+			At:    cfg.ReconcileAt,
+			Run:   wallet.ReconcileJob(store, logger),
+		},
+		jobs.Job{
+			Name:  "checkout-expire",
+			Every: cfg.ExpireEvery,
+			Run:   checkoutSvc.ExpirationJob(logger),
+		},
+		jobs.Job{
+			Name:  "routing-snapshots",
+			Every: cfg.RoutingSnapshotEvery,
+			Run:   routingSvc.SnapshotRefreshJob(logger),
+		},
+		jobs.Job{
+			Name:  "billing-scheduler",
+			Every: cfg.BillingEvery,
+			Run:   subSvc.BillingSchedulerJob(logger),
+		},
+		jobs.Job{
+			Name:  "escrow-worker",
+			Every: cfg.EscrowWorkerEvery,
+			Run:   escrowSvc.EscrowWorkerJob(logger),
+		},
+		jobs.Job{
+			Name:  "approval-worker",
+			Every: cfg.ApprovalWorkerEvery,
+			Run: func(ctx context.Context) (any, error) {
+				sum, err := approvalSvc.RunWorkerTick(ctx, "leader-approval-worker")
+				if err != nil {
+					logger.WarnContext(ctx, "approval worker tick failed", "err", err)
+				}
+				return sum, err
+			},
+		},
+		jobs.Job{
+			Name:  "dispute-worker",
+			Every: cfg.DisputeWorkerEvery,
+			Run: func(ctx context.Context) (any, error) {
+				dlSum, err := disputeSvc.ProcessDueDeadlines(ctx, 50)
+				if err != nil {
+					logger.WarnContext(ctx, "dispute deadline sweep failed", "err", err)
+				}
+				subSum, sErr := disputeSvc.ProcessDueSubmissions(ctx, "leader-dispute-worker", 25)
+				if sErr != nil {
+					logger.WarnContext(ctx, "dispute submission sweep failed", "err", sErr)
+				}
+				return map[string]any{"deadlines": dlSum, "submissions": subSum}, errors.Join(err, sErr)
+			},
+		},
+	)
 	elector := jobs.NewElector(cfg.DB.DirectURL, "wallet-jobs", logger)
 	var leader sync.WaitGroup
 	leader.Go(func() { elector.Run(ctx, runner.Run) })
+
+	// Subscribe to verified provider webhook callbacks relayed over NATS RPC from webhook service.
+	providerSub, err := nc.QueueSubscribe(webhook.SubjectProviderEventRPC, "wallet-provider-webhooks", func(msg *nats.Msg) {
+		var evt provider.WebhookEvent
+		resp := webhook.ProviderCallbackRPCResponse{}
+		if err := json.Unmarshal(msg.Data, &evt); err != nil {
+			resp.Permanent = true
+			resp.Error = "invalid provider webhook event payload: " + err.Error()
+		} else {
+			rpcCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := checkoutSvc.HandleProviderEvent(rpcCtx, evt)
+			cancel()
+			if err == nil {
+				resp.OK = true
+			} else {
+				resp.Permanent = errors.Is(err, checkout.ErrPaymentNotFound) ||
+					errors.Is(err, checkout.ErrAmountMismatch) ||
+					errors.Is(err, escrow.ErrPayoutNotFound) ||
+					errors.Is(err, escrow.ErrRefundNotFound) ||
+					errors.Is(err, dispute.ErrDisputeNotFound) ||
+					errors.Is(err, dispute.ErrTransactionNotFound) ||
+					errors.Is(err, dispute.ErrAmountInvalid)
+				resp.Error = err.Error()
+			}
+		}
+		if b, err := json.Marshal(resp); err == nil {
+			_ = msg.Respond(b)
+		}
+	})
+	if err != nil {
+		logger.Error("subscribe provider webhook rpc", "err", err)
+		os.Exit(1)
+	}
 
 	// The outbox relay publishes our events. It has a context of its own, so
 	// it keeps publishing while the servers drain, and stops after them.
@@ -352,6 +573,7 @@ func main() {
 	logger.Info("outbox relay and jobs stopped")
 
 	// Close the connections last: requests that were still finishing needed them.
+	_ = providerSub.Drain()
 	nc.Close()
 	pool.Close()
 	reports.Close()
@@ -361,4 +583,41 @@ func main() {
 	if err := stopTracing(shutdownCtx); err != nil {
 		logger.Error("flush traces", "err", err)
 	}
+}
+
+type httpWalletAuthenticator struct {
+	baseURL  string
+	verifier *authn.Verifier
+}
+
+func (a *httpWalletAuthenticator) LoginUser(ctx context.Context, email, password string) (uuid.UUID, string, error) {
+	body, err := json.Marshal(map[string]string{"email": email, "password": password})
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/v1/auth/login", bytes.NewReader(body))
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return uuid.Nil, "", authn.ErrInvalidToken
+	}
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil {
+		return uuid.Nil, "", err
+	}
+	u, err := a.verifier.Verify(tok.AccessToken)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	return u.ID, tok.AccessToken, nil
 }

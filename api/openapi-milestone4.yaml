@@ -1,0 +1,426 @@
+openapi: 3.1.0
+info:
+  title: Paynest Milestone 4 — Smart Payment Routing API
+  version: 1.0.0
+  description: >
+    Multi-provider Payment Orchestration, Capability Discovery, Routing Policies,
+    Circuit Breakers, Health Metrics, and Explainable Routing Decision Audits.
+    Follows Paynest's Gateway /v1/* routing prefix and Ed25519 JWT Bearer authentication.
+servers:
+  - url: http://localhost:8080
+    description: Local Gateway Edge
+security:
+  - bearerAuth: []
+paths:
+  /v1/providers:
+    get:
+      summary: List Providers, Capabilities, Circuit State, and Live Snapshots (admin | reviewer)
+      responses:
+        "200": { description: Provider summaries }
+        "403": { description: Requires admin or reviewer role }
+  /v1/providers/{id}:
+    get:
+      summary: Inspect Provider Detail, Recent Circuit Events, and Windowed Snapshots (admin | reviewer)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          description: Canonical provider_code (e.g. sandbox_a) or provider UUID
+          schema: { type: string }
+      responses:
+        "200": { description: Detailed provider state }
+        "404": { description: Provider not found }
+  /v1/providers/{id}/health:
+    get:
+      summary: Inspect Provider Health & Circuit Breaker State (admin | reviewer)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Provider circuit and live health metrics }
+  /v1/providers/{id}/metrics:
+    get:
+      summary: Inspect Multi-Window Provider Performance Metrics (admin | reviewer)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Live 5m/15m/1h metrics and persisted 5m..7d DB snapshots }
+  /v1/providers/{id}/attempts:
+    get:
+      summary: List Provider Execution Attempts (admin | reviewer)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [succeeded, pending, failed, timeout, unknown] }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        "200": { description: Attempt records }
+  /v1/providers/{id}/enable:
+    post:
+      summary: Enable Provider (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Updated provider capabilities }
+        "403": { description: Admin role required }
+  /v1/providers/{id}/disable:
+    post:
+      summary: Disable Provider (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Updated provider capabilities }
+  /v1/providers/{id}/capabilities:
+    put:
+      summary: Update Provider Capabilities (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string }
+                priority: { type: integer, minimum: 1 }
+                supported_currencies: { type: array, items: { type: string } }
+                supported_methods: { type: array, items: { type: string } }
+                supported_regions: { type: array, items: { type: string } }
+                min_amount: { type: integer, format: int64, minimum: 1 }
+                max_amount: { type: integer, format: int64, minimum: 1 }
+                merchant_account_required: { type: boolean }
+                supports_refunds: { type: boolean }
+                supports_capture: { type: boolean }
+                supports_recurring: { type: boolean }
+                capacity_per_minute: { type: integer, minimum: 1 }
+                restrictions: { type: object }
+      responses:
+        "200": { description: Updated capabilities }
+  /v1/providers/{id}/circuit-breaker:
+    put:
+      summary: Configure Provider Circuit Breaker Thresholds (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                failure_threshold: { type: integer, minimum: 2, maximum: 100 }
+                failure_window: { type: string, example: "60s" }
+                open_duration: { type: string, example: "30s" }
+                half_open_max_probes: { type: integer, minimum: 1, maximum: 10 }
+                recovery_success_threshold: { type: integer, minimum: 1, maximum: 10 }
+      responses:
+        "200": { description: Saved circuit configuration }
+  /v1/providers/{id}/circuit-breaker/reset:
+    post:
+      summary: Manually Reset Provider Circuit Breaker to CLOSED with Audit Log (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        "200": { description: Circuit reset to CLOSED }
+  /v1/providers/{id}/fee-schedules:
+    get:
+      summary: List Provider Fee Schedules (admin | reviewer)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Fee schedules }
+    post:
+      summary: Configure Verified Provider Fee Schedule (admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currency, payment_method, percentage_bps, fixed_fee]
+              properties:
+                currency: { type: string, example: "INR" }
+                payment_method: { type: string, example: "card" }
+                percentage_bps: { type: integer, minimum: 0, maximum: 10000 }
+                fixed_fee: { type: integer, format: int64, minimum: 0 }
+                effective_at: { type: string, format: date-time }
+                expires_at: { type: string, format: date-time }
+      responses:
+        "201": { description: Versioned fee schedule created }
+  /v1/providers/{id}/accounts:
+    post:
+      summary: Bind Merchant Sub-Account Reference to Provider (admin only; never returns secrets)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [merchant_id, external_account_ref]
+              properties:
+                merchant_id: { type: string, format: uuid }
+                external_account_ref: { type: string }
+                config_secret_ref: { type: string }
+                status: { type: string, enum: [active, disabled, suspended] }
+                weight_override: { type: integer, minimum: 1 }
+                priority_override: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: Merchant provider account binding updated }
+  /v1/routing/policies:
+    post:
+      summary: Create Versioned Routing Policy (admin for platform scopes; merchant for own merchant scopes when enabled)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePolicyInput"
+      responses:
+        "201": { description: Policy created }
+        "403": { description: Unauthorized scope or cross-tenant modification }
+        "422": { description: Invalid strategy configuration }
+    get:
+      summary: List Routing Policies (tenant isolated for merchants)
+      parameters:
+        - in: query
+          name: merchant_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: scope
+          schema: { type: string }
+        - in: query
+          name: active
+          schema: { type: boolean }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: Matching routing policies }
+  /v1/routing/policies/{id}:
+    get:
+      summary: Get Routing Policy Detail
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Policy }
+        "404": { description: Policy not found or inaccessible }
+    patch:
+      summary: Update Routing Policy (bumps version and writes immutable history)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Updated policy }
+  /v1/routing/policies/{id}/activate:
+    post:
+      summary: Activate Routing Policy (deactivates conflicting active policy in exact scope)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Activated policy }
+  /v1/routing/policies/{id}/deactivate:
+    post:
+      summary: Deactivate Routing Policy
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Deactivated policy }
+  /v1/routing/policies/{id}/versions:
+    get:
+      summary: List Immutable Policy Version History
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Ordered immutable versions }
+  /v1/routing/policies/{id}/distribution:
+    get:
+      summary: Compare Actual Routed Traffic Distribution Against Configured Policy Weights
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Distribution comparison report }
+  /v1/routing/analytics:
+    get:
+      summary: Get Routing Decision Distribution, Failover Counts, and Provider Summaries
+      parameters:
+        - in: query
+          name: merchant_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+      responses:
+        "200": { description: Routing analytics summary }
+  /v1/routing/decisions:
+    get:
+      summary: Query Immutable Routing Decision Audit Records (paginated, tenant-isolated)
+      parameters:
+        - in: query
+          name: merchant_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: provider
+          schema: { type: string }
+        - in: query
+          name: strategy
+          schema: { type: string }
+        - in: query
+          name: from
+          schema: { type: string, format: date-time }
+        - in: query
+          name: to
+          schema: { type: string, format: date-time }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: Paginated decisions }
+  /v1/routing/decisions/{id}:
+    get:
+      summary: Retrieve One Immutable Routing Decision
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Decision record }
+  /v1/payments/{id}/routing:
+    get:
+      summary: Inspect Routing Decisions & Provider Attempts for a Payment
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Payment routing trace }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreatePolicyInput:
+      type: object
+      required: [name, scope, strategy, config]
+      properties:
+        name: { type: string }
+        scope:
+          type: string
+          enum: [platform_default, merchant, payment_method, currency, region, merchant_method, merchant_currency]
+        merchant_id: { type: string, format: uuid }
+        payment_method: { type: string }
+        currency: { type: string }
+        region: { type: string }
+        strategy:
+          type: string
+          enum: [priority, weighted, cost, success_rate, latency, health, hybrid]
+        config:
+          type: object
+          properties:
+            allowed_providers: { type: array, items: { type: string } }
+            excluded_providers: { type: array, items: { type: string } }
+            provider_priorities:
+              type: object
+              additionalProperties: { type: integer }
+            provider_weights:
+              type: object
+              additionalProperties: { type: integer }
+            normalize_weights: { type: boolean }
+            min_samples_success: { type: integer }
+            prior_success_rate: { type: number }
+            min_samples_latency: { type: integer }
+            target_latency_ms: { type: number }
+            hybrid_weights:
+              type: object
+              properties:
+                cost: { type: number }
+                success: { type: number }
+                latency: { type: number }
+                health: { type: number }
+                priority: { type: number }
+            enable_failover: { type: boolean }
+            max_failover_attempts: { type: integer, minimum: 0, maximum: 5 }
+            require_explicit_fees: { type: boolean }
+        activate: { type: boolean }
+        effective_at: { type: string, format: date-time }
+        reason: { type: string }

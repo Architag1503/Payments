@@ -34,6 +34,30 @@
      "gridPos": {"x": 21, "y": 9, "w": 3, "h": 8},
      "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute",
       "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}},
-     "targets": [{"expr": "max(reconciliation_discrepancies)", "instant": true}]}
+     "targets": [{"expr": "max(reconciliation_discrepancies)", "instant": true}]},
+    {"title": "Routed traffic by provider", "type": "timeseries",
+     "gridPos": {"x": 0, "y": 17, "w": 8, "h": 8},
+     "targets": [{"legendFormat": "{{provider}} ({{strategy}})", "expr":
+      "sum by (provider, strategy) (rate(paynest_routing_decisions_total[5m]))"}]},
+    {"title": "Provider P95 latency (ms)", "type": "timeseries",
+     "gridPos": {"x": 8, "y": 17, "w": 8, "h": 8}, "fieldConfig": {"defaults": {"unit": "ms"}},
+     "targets": [{"legendFormat": "{{provider}}", "expr":
+      "histogram_quantile(0.95, sum by (le, provider) (rate(paynest_routing_provider_latency_ms_bucket[5m])))"}]},
+    {"title": "Circuit breaker states (0=CLOSED 1=HALF_OPEN 2=OPEN)", "type": "stat",
+     "gridPos": {"x": 16, "y": 17, "w": 8, "h": 8},
+     "targets": [{"legendFormat": "{{provider}}", "expr": "max by (provider) (paynest_provider_circuit_state)"}]},
+    {"title": "Billing cycles by outcome", "type": "timeseries",
+     "gridPos": {"x": 0, "y": 25, "w": 8, "h": 8},
+     "targets": [{"legendFormat": "{{billing_type}} ({{outcome}})", "expr":
+      "sum by (billing_type, outcome) (increase(paynest_billing_cycles_total[5m]))"}]},
+    {"title": "Billing scheduler lag (seconds)", "type": "timeseries",
+     "gridPos": {"x": 8, "y": 25, "w": 8, "h": 8}, "fieldConfig": {"defaults": {"unit": "s"}},
+     "targets": [{"legendFormat": "lag", "expr": "max(paynest_billing_scheduler_lag_seconds)"}]},
+    {"title": "Dunning retries & lease recoveries", "type": "timeseries",
+     "gridPos": {"x": 16, "y": 25, "w": 8, "h": 8},
+     "targets": [
+      {"legendFormat": "retry {{result}}", "expr": "sum by (result) (increase(paynest_subscription_payment_retries_total[5m]))"},
+      {"legendFormat": "leases_recovered", "expr": "increase(paynest_billing_lease_recoveries_total[5m])"}
+     ]}
   ]
 }

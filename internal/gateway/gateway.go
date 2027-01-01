@@ -36,6 +36,7 @@ type Config struct {
 const (
 	authTimeout     = 5 * time.Second
 	walletTimeout   = 3 * time.Second
+	checkoutTimeout = 10 * time.Second
 	transferTimeout = 3 * time.Second
 	webhookTimeout  = 3 * time.Second
 	reportTimeout   = time.Minute // a year of entries
@@ -65,6 +66,7 @@ func New(cfg Config) http.Handler {
 	mux.Handle("POST /v1/wallets", private(walletTimeout, rpc(wallet.create)))
 	mux.Handle("GET /v1/wallets/{id}", private(walletTimeout, rpc(wallet.get)))
 	mux.Handle("GET /v1/wallets/{id}/balance", private(walletTimeout, rpc(wallet.balance)))
+	mux.Handle("GET /v1/wallets/{id}/escrow-balance", private(walletTimeout, newProxy(cfg.WalletAPI)))
 	mux.Handle("POST /v1/wallets/{id}/deposits", private(walletTimeout, rpc(wallet.deposit)))
 	// Statements are files, not messages: the wallet's REST API streams them.
 	mux.Handle("GET /v1/wallets/{id}/statement.csv", private(reportTimeout, newProxy(cfg.WalletAPI)))
@@ -75,13 +77,104 @@ func New(cfg Config) http.Handler {
 	mux.Handle("/v1/assets", private(reportTimeout, walletProxy))
 	mux.Handle("/v1/assets/", private(reportTimeout, walletProxy))
 
+	// Milestone 3: Payment Links, Hosted Checkout & Reporting.
+	mux.Handle("POST /v1/payment-links", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/payment-links", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payment-links/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("PATCH /v1/payment-links/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/payment-links/{id}/deactivate", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payment-links/{id}/payments", private(walletTimeout, walletProxy))
+
+	mux.Handle("POST /v1/checkout/sessions", public(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/checkout/sessions/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/checkout/tokens/{token}", public(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/checkout/sessions/{id}/pay", public(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/checkout/tokens/{token}/pay", public(checkoutTimeout, walletProxy))
+
+	mux.Handle("GET /v1/payments", private(reportTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/report.csv", private(reportTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/receipt", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/payments/{id}/verify", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/routing", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/analytics/payments", private(reportTimeout, walletProxy))
+
+	// Milestone 4: Smart Payment Routing, Provider Health & Policy Administration.
+	mux.Handle("GET /v1/providers", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/providers/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/routing/", private(walletTimeout, walletProxy))
+
+	// Milestone 5: Subscriptions, Recurring Billing, Invoices & Admin Operations.
+	mux.Handle("/v1/payment-authorizations", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/payment-authorizations/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/retry-policies", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/retry-policies/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/subscription-plans", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/subscription-plans/", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/subscriptions", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/subscriptions/{id}/change-plan", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/subscriptions", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/subscriptions/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/invoices", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/invoices/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/billing/", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/admin/billing/", private(checkoutTimeout, walletProxy))
+
+	// Milestone 6: Escrow, Split Payments, Beneficiaries, Payouts & Reconciliation.
+	mux.Handle("POST /v1/payment-links/{id}/split-config", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/allocations", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/escrows", private(reportTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows/{id}/pay", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows/{id}/capture", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows/{id}/confirm-funding", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows/{id}/hold", private(walletTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows/{id}/release", private(checkoutTimeout, walletProxy))
+	mux.Handle("POST /v1/escrows/{id}/refund", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/escrows/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/split-configs", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/split-configs/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/beneficiaries", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/beneficiaries/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/payouts", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/payouts/", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/escrow/summary", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/admin/escrow/", private(checkoutTimeout, walletProxy))
+
+	// Milestone 7: Enterprise Approval Workflow, Maker-Checker Policies, RBAC & Payment Refunds.
+	mux.Handle("POST /v1/payments/{id}/refund", private(checkoutTimeout, walletProxy))
+	mux.Handle("GET /v1/payments/{id}/refunds", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-policies", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-policies/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-requests", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/approval-requests/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/approval-delegations", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approval-delegations/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/merchants/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/approvals/", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/admin/approval-requests/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/approval-worker/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/merchants/", private(walletTimeout, walletProxy))
+
+	// Milestone 8: Disputes & Chargeback Management.
+	mux.Handle("/v1/disputes", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/disputes/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/disputes/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/dispute-worker/", private(checkoutTimeout, walletProxy))
+
+	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
+	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
+
 	// Transfers are sagas now: the transfer service runs them.
 	transfers := newProxy(cfg.Transfers)
 	mux.Handle("POST /v1/transfers", private(transferTimeout, transfers))
 	mux.Handle("GET /v1/transfers/{id}", private(transferTimeout, transfers))
 
-	// Webhook endpoints and their deliveries: the webhook service checks the rest.
-	mux.Handle("/v1/webhooks/", private(webhookTimeout, newProxy(cfg.Webhooks)))
+	// Inbound provider webhooks (authenticated strictly via cryptographic signature)
+	// and merchant webhook endpoints / deliveries.
+	webhookProxy := newProxy(cfg.Webhooks)
+	mux.Handle("POST /v1/webhooks/providers/{provider}", public(webhookTimeout, webhookProxy))
+	mux.Handle("/v1/webhooks/", private(webhookTimeout, webhookProxy))
 	mux.HandleFunc("/", httpx.NotFound)
 
 	// Observe goes first. We face the internet, so a client's trace context
@@ -106,7 +199,11 @@ func secureHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		if strings.HasPrefix(r.URL.Path, "/checkout/") || strings.HasPrefix(r.URL.Path, "/pay/") {
+			h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		} else {
+			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		}
 		h.Set("Referrer-Policy", "no-referrer")
 		// Browsers only heed it over HTTPS, which our load balancer serves.
 		h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
@@ -133,7 +230,8 @@ func limitBody(n int64) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := n
-			if r.Method == http.MethodPost && strings.TrimSuffix(r.URL.Path, "/") == "/v1/assets" {
+			pTrim := strings.TrimSuffix(r.URL.Path, "/")
+			if r.Method == http.MethodPost && (pTrim == "/v1/assets" || (strings.HasPrefix(pTrim, "/v1/disputes/") && strings.HasSuffix(pTrim, "/evidence"))) {
 				limit = maxAssetUploadBody
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)

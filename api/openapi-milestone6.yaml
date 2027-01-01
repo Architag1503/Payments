@@ -1,0 +1,246 @@
+openapi: 3.1.0
+info:
+  title: Paynest Milestone 6 — Escrow & Split Payments API
+  version: 1.0.0
+  description: >
+    Ledger-backed Escrow Arrangements, Delayed Provider Authorization Capture,
+    Deterministic Split Configurations (percentage, fixed, mixed, remainder),
+    Verified Beneficiaries, Beneficiary Payout Orchestration with Unknown-Outcome
+    Protection & Fencing-Token Recovery, Disputes, Refunds, and Double-Entry
+    Reconciliation routed through Paynest API Gateway (/v1/*).
+servers:
+  - url: http://localhost:8080
+    description: Local Gateway Edge
+security:
+  - bearerAuth: []
+paths:
+  /v1/wallets/{id}/escrow-balance:
+    get:
+      summary: Wallet Balance Breakdown (Available, Transfer Holds, Escrow Held, Pending Payout, Total)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Wallet balance breakdown in minor integer units }
+  /v1/escrows:
+    post:
+      summary: Create Escrow Arrangement (requires Idempotency-Key)
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Escrow arrangement created }
+        "409": { description: Idempotency key reused with conflicting payload }
+    get:
+      summary: List Escrow Arrangements (cursor paginated, merchant or view=customer/all)
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: currency, schema: { type: string } }
+        - { in: query, name: view, schema: { type: string, enum: [merchant, customer, all] } }
+        - { in: query, name: cursor, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer } }
+      responses:
+        "200": { description: Paginated escrow list }
+  /v1/escrows/{id}:
+    get:
+      summary: Get Escrow Arrangement Detail (holds, releases, refunds, allocations, payouts, history)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Complete escrow detail }
+  /v1/escrows/{id}/pay:
+    post:
+      summary: Initiate Payment for Unfunded Escrow (Paynest Wallet, Provider Checkout, or Delayed Capture)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Escrow payment initiated or settled synchronously }
+  /v1/escrows/{id}/capture:
+    post:
+      summary: Capture Delayed Provider Authorization (full or partial where provider supports it)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Authorization captured and settled into escrow ledger }
+  /v1/escrows/{id}/confirm-funding:
+    post:
+      summary: Confirm Funding from Verified Settled Payment (requires Idempotency-Key)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Escrow funded (and held when auto_hold=true) }
+  /v1/escrows/{id}/hold:
+    post:
+      summary: Place Eligible Funds or Merchant Wallet Funds into Ledger-Backed Hold
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Escrow and hold record }
+  /v1/escrows/{id}/release:
+    post:
+      summary: Release All or Specified Partial Amount + Calculate Immutable Split Allocations & Queue Payouts
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Release record, immutable split allocation snapshots, and payout instructions }
+  /v1/escrows/{id}/refund:
+    post:
+      summary: Refund All or Partial Remaining Held Balance Back to Payer Wallet or Provider
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Escrow refund status and updated remaining balance }
+  /v1/escrows/{id}/cancel:
+    post:
+      summary: Cancel Unfunded Escrow Arrangement (voids uncaptured provider auth if active)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Cancelled escrow arrangement }
+  /v1/escrows/{id}/dispute:
+    post:
+      summary: Restrict Held/Funded Escrow Under Active Dispute (blocks releases and refunds)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Escrow restricted in DISPUTED state }
+  /v1/escrows/{id}/resolve-dispute:
+    post:
+      summary: Resolve Dispute (admin | reviewer RBAC required)
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Dispute resolved (resume, release, or refund) }
+  /v1/escrows/{id}/history:
+    get:
+      summary: Retrieve Immutable Escrow Lifecycle & Hold Audit History
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Escrow events and holds }
+  /v1/escrows/{id}/releases:
+    get:
+      summary: Retrieve Escrow Release History and Allocation Snapshots
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Releases and allocations }
+  /v1/escrows/{id}/refunds:
+    get:
+      summary: Retrieve Escrow Refund History
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Refund records }
+  /v1/split-configs:
+    post:
+      summary: Create Split Payment Configuration & Immutable v1 Snapshot
+      responses:
+        "201": { description: Split configuration created }
+    get:
+      summary: List Merchant Split Configurations
+      responses:
+        "200": { description: Split configurations list }
+  /v1/split-configs/{id}:
+    get:
+      summary: Retrieve Split Configuration and Version History
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Split configuration and versions }
+    put:
+      summary: Create New Immutable Version of Split Configuration (historical escrows stay pinned)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Updated split configuration (incremented version) }
+  /v1/split-configs/{id}/preview:
+    post:
+      summary: Deterministic Split Allocation Preview in Minor Units
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Calculated split breakdown and remainder treatment }
+  /v1/payment-links/{id}/split-config:
+    post:
+      summary: Associate Active Split Configuration with Payment Link
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Updated payment link }
+  /v1/payments/{id}/allocations:
+    get:
+      summary: Retrieve Immutable Split Allocation Snapshots for a Payment
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Payment allocation snapshots }
+  /v1/beneficiaries:
+    post:
+      summary: Register Verified Beneficiary (rejects raw PAN/CVV/bank account credentials)
+      responses:
+        "201": { description: Beneficiary registered }
+    get:
+      summary: List Merchant Beneficiaries
+      responses:
+        "200": { description: Beneficiaries list }
+  /v1/beneficiaries/{id}:
+    get:
+      summary: Retrieve Beneficiary Detail
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Beneficiary detail }
+  /v1/beneficiaries/{id}/status:
+    patch:
+      summary: Update Beneficiary Active or KYC Status
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Updated beneficiary }
+  /v1/beneficiaries/{id}/deactivate:
+    post:
+      summary: Deactivate Beneficiary
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Beneficiary deactivated }
+  /v1/beneficiaries/{id}/settlements:
+    get:
+      summary: Retrieve Beneficiary Settlement & Payout History
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Beneficiary and payout instructions }
+  /v1/payouts:
+    get:
+      summary: List Beneficiary Payout Instructions (filterable by escrow_id, beneficiary_id, status)
+      responses:
+        "200": { description: Payout instructions list }
+  /v1/payouts/{id}:
+    get:
+      summary: Retrieve Payout Instruction Status & Immutable Attempt Log
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Payout status and attempts }
+  /v1/payouts/{id}/retry:
+    post:
+      summary: Safely Retry Eligible Failed or Unknown Payout (checks provider status before re-sending)
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Re-evaluated or queued payout }
+  /v1/escrow/summary:
+    get:
+      summary: Merchant Escrow & Payout Operational Summary
+      responses:
+        "200": { description: Escrow and payout metrics in minor units }
+  /v1/admin/escrow/summary:
+    get:
+      summary: Platform-Wide Escrow & Payout Operational Summary (admin | reviewer)
+      responses:
+        "200": { description: Platform summary metrics }
+  /v1/admin/escrow/reconcile:
+    post:
+      summary: Run Full Double-Entry Ledger & Escrow Reconciliation (admin | reviewer)
+      responses:
+        "200": { description: Reconciliation report across wallet and escrow invariants }
+  /v1/admin/escrow/worker-tick:
+    post:
+      summary: Trigger Deterministic Escrow Expiration & Payout Recovery Worker Sweep (admin | reviewer)
+      responses:
+        "200": { description: Worker sweep summary }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

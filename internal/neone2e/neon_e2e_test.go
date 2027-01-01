@@ -69,11 +69,11 @@ func TestNeonIntegration(t *testing.T) {
 		wantRole    string
 		wantVersion int
 	}{
-		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 11},
-		{"auth", "AUTH_DATABASE_URL", "auth_app", 3},
+		{"wallet", "WALLET_DATABASE_URL", "wallet_app", 19},
+		{"auth", "AUTH_DATABASE_URL", "auth_app", 4},
 		{"transfer", "TRANSFER_DATABASE_URL", "transfer_app", 5},
 		{"notification", "NOTIFICATION_DATABASE_URL", "notification_app", 1},
-		{"webhook", "WEBHOOK_DATABASE_URL", "webhook_app", 1},
+		{"webhook", "WEBHOOK_DATABASE_URL", "webhook_app", 2},
 	}
 
 	pools := make(map[string]*pgxpool.Pool, len(services))
@@ -164,7 +164,115 @@ func TestNeonIntegration(t *testing.T) {
 	defer walletDirect.Close(ctx)
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE entries", "UPDATE entries SET amount = amount + 1")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE transactions", "DELETE FROM transactions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE payment_state_events", "UPDATE payment_state_events SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE provider_attempts", "DELETE FROM provider_attempts")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE routing_decisions", "UPDATE routing_decisions SET selection_reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE routing_decisions", "DELETE FROM routing_decisions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE routing_policy_versions", "UPDATE routing_policy_versions SET change_reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE circuit_breaker_events", "DELETE FROM circuit_breaker_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE audit_log", "UPDATE audit_log SET action = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE invoice_line_items", "UPDATE invoice_line_items SET description = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE invoice_line_items", "DELETE FROM invoice_line_items")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE billing_attempts", "UPDATE billing_attempts SET failure_code = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE subscription_events", "DELETE FROM subscription_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE split_configuration_versions", "UPDATE split_configuration_versions SET platform_fee_bps = 1")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE split_configuration_versions", "DELETE FROM split_configuration_versions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE split_allocations", "UPDATE split_allocations SET amount = 1")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE split_allocations", "DELETE FROM split_allocations")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE payout_attempts", "UPDATE payout_attempts SET status = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE payout_attempts", "DELETE FROM payout_attempts")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE escrow_events", "UPDATE escrow_events SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE escrow_events", "DELETE FROM escrow_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_policy_versions", "UPDATE approval_policy_versions SET change_reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_policy_versions", "DELETE FROM approval_policy_versions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_policy_stages", "UPDATE approval_policy_stages SET name = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_request_snapshots", "DELETE FROM approval_request_snapshots")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_decisions", "UPDATE approval_decisions SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_decisions", "DELETE FROM approval_decisions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE approval_audit_events", "UPDATE approval_audit_events SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE approval_audit_events", "DELETE FROM approval_audit_events")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_references", "UPDATE dispute_references SET snapshot = '{}'::jsonb")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_references", "DELETE FROM dispute_references")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_history", "UPDATE dispute_history SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_history", "DELETE FROM dispute_history")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_evidence_versions", "UPDATE dispute_evidence_versions SET original_filename = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_evidence_versions", "DELETE FROM dispute_evidence_versions")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_evidence_access_log", "UPDATE dispute_evidence_access_log SET reason = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_evidence_access_log", "DELETE FROM dispute_evidence_access_log")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app UPDATE dispute_notes", "UPDATE dispute_notes SET body = 'x'")
+	assertSQLDenied(t, ctx, walletDirect, "wallet_app DELETE dispute_notes", "DELETE FROM dispute_notes")
 	assertSQLDenied(t, ctx, walletDirect, "wallet_app CREATE TABLE", "CREATE TABLE neon_e2e_forbidden (id int)")
+
+	// Verify INR & provider_clearing system accounts plus Milestone 3-8 table schemas exist on Neon.
+	var sysCount int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM accounts
+		WHERE kind = 'system' AND (
+			(currency = 'INR' AND name IN ('settlement', 'holds', 'fx', 'fx_fees', 'provider_clearing'))
+			OR (name = 'provider_clearing' AND currency IN ('USD', 'EUR', 'GBP', 'JPY'))
+			OR (name IN ('escrow_clearing', 'escrow_holds', 'refund_liability', 'beneficiary_payable', 'escrow_fees', 'dispute_withheld', 'chargeback_loss', 'dispute_fee_expense', 'dispute_recovered') AND currency IN ('USD', 'EUR', 'GBP', 'JPY', 'INR'))
+		)`).Scan(&sysCount); err != nil || sysCount != 54 {
+		t.Fatalf("wallet system accounts = %d, want 54 (err=%v)", sysCount, err)
+	}
+	var m3Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('payment_links', 'checkout_sessions', 'payments', 'payment_state_events', 'provider_attempts')`,
+	).Scan(&m3Count); err != nil || m3Count != 5 {
+		t.Fatalf("wallet Milestone 3 tables = %d, want 5 (err=%v)", m3Count, err)
+	}
+	var m4Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('providers', 'provider_accounts', 'provider_fee_schedules', 'routing_policies', 'routing_policy_versions', 'routing_decisions', 'provider_circuit_states', 'circuit_breaker_events', 'provider_health_snapshots', 'audit_log')`,
+	).Scan(&m4Count); err != nil || m4Count != 10 {
+		t.Fatalf("wallet Milestone 4 tables = %d, want 10 (err=%v)", m4Count, err)
+	}
+	var m5Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('subscription_plans', 'subscription_prices', 'payment_authorizations', 'retry_policies', 'subscriptions', 'billing_cycles', 'billing_jobs', 'invoice_sequences', 'invoices', 'invoice_line_items', 'billing_attempts', 'subscription_events')`,
+	).Scan(&m5Count); err != nil || m5Count != 12 {
+		t.Fatalf("wallet Milestone 5 tables = %d, want 12 (err=%v)", m5Count, err)
+	}
+	var m6Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('beneficiaries', 'split_configurations', 'split_configuration_versions', 'split_configuration_rules', 'escrow_arrangements', 'escrow_holds', 'escrow_releases', 'escrow_refunds', 'split_allocations', 'payout_instructions', 'payout_attempts', 'escrow_events')`,
+	).Scan(&m6Count); err != nil || m6Count != 12 {
+		t.Fatalf("wallet Milestone 6 tables = %d, want 12 (err=%v)", m6Count, err)
+	}
+	t.Log("[PASS] Milestone 5 & 6 Neon escrow/split/payout tables & append-only grants verified")
+	var m7Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('merchant_controls', 'merchant_memberships', 'payment_refunds', 'approval_policies', 'approval_policy_versions', 'approval_policy_stages', 'approval_requests', 'approval_request_snapshots', 'approval_stages', 'approval_decisions', 'approval_execution_records', 'approval_delegations', 'approval_audit_events')`,
+	).Scan(&m7Count); err != nil || m7Count != 13 {
+		t.Fatalf("wallet Milestone 7 tables = %d, want 13 (err=%v)", m7Count, err)
+	}
+	t.Log("[PASS] Milestone 7 Neon approval workflow, RBAC & payment refund tables + immutable grants verified")
+	var m8Count int
+	if err := pools["wallet"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public'
+		  AND table_name IN ('dispute_reason_mappings', 'disputes', 'dispute_references', 'dispute_history', 'dispute_assignments', 'dispute_evidence', 'dispute_evidence_versions', 'dispute_evidence_access_log', 'dispute_submission_packages', 'dispute_submissions', 'dispute_deadlines', 'dispute_provider_events', 'dispute_financial_adjustments', 'dispute_notes', 'dispute_reconciliation_records')`,
+	).Scan(&m8Count); err != nil || m8Count != 15 {
+		t.Fatalf("wallet Milestone 8 tables = %d, want 15 (err=%v)", m8Count, err)
+	}
+	t.Log("[PASS] Milestone 8 Neon dispute, chargeback, evidence, deadline & reconciliation tables + immutable grants verified")
+	var whInCount int
+	if err := pools["webhook"].QueryRow(ctx, `
+		SELECT count(*)::int FROM information_schema.tables
+		WHERE table_schema = 'public' AND table_name = 'provider_webhook_events'`,
+	).Scan(&whInCount); err != nil || whInCount != 1 {
+		t.Fatalf("webhook provider_webhook_events table missing: %d err=%v", whInCount, err)
+	}
+	t.Log("[PASS] Milestone 3 Neon tables, INR & clearing accounts, and append-only grants verified")
 
 	// Real write, read, and cleanup through wallet pooled runtime connection.
 	walletPool := pools["wallet"]

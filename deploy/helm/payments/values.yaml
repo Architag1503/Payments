@@ -47,6 +47,20 @@ services:
       WALLET_NATS_URL: nats://nats:4222
       WALLET_AUTH_PUBLIC_KEY_FILE: /run/secrets/auth/public.pem
       WALLET_TLS_DIR: /run/secrets/tls
+      SANDBOX_PROVIDER_ENABLED: "false"
+      SANDBOX_MULTI_PROVIDER_ENABLED: "false"
+      ROUTING_ALLOW_MERCHANT_POLICIES: "true"
+      WALLET_ROUTING_WINDOW: "15m"
+      WALLET_ROUTING_SNAPSHOT_EVERY: "1m"
+      WALLET_BILLING_SCHEDULER_EVERY: "1m"
+      WALLET_BILLING_LEASE_TTL: "30s"
+      WALLET_ESCROW_WORKER_EVERY: "1m"
+      WALLET_ESCROW_LEASE_TTL: "30s"
+      WALLET_APPROVAL_WORKER_EVERY: "15s"
+      WALLET_APPROVAL_LEASE_TTL: "30s"
+      WALLET_DISPUTE_WORKER_EVERY: "15s"
+      WALLET_DISPUTE_LEASE_TTL: "30s"
+      DISPUTE_HIGH_VALUE_THRESHOLD_MINOR: "10000000"
     resources:
       requests: {cpu: 50m, memory: 32Mi}
       limits: {memory: 256Mi}
@@ -100,6 +114,8 @@ services:
     env:
       WEBHOOK_NATS_URL: nats://nats:4222
       WEBHOOK_AUTH_PUBLIC_KEY_FILE: /run/secrets/auth/public.pem
+      SANDBOX_PROVIDER_ENABLED: "false"
+      SANDBOX_MULTI_PROVIDER_ENABLED: "false"
     resources:
       requests: {cpu: 25m, memory: 32Mi}
       limits: {memory: 256Mi}
