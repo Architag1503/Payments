@@ -74,9 +74,20 @@ type Config struct {
 	SupportsRecurring            bool
 	SupportsSplitSettlement      bool
 	SupportsManagedBeneficiaries bool
-	SupportsPayouts              bool
-	SupportsPayoutStatusLookup   bool
-	SupportsPayoutReversal       bool
+	SupportsPayouts                   bool
+	SupportsPayoutStatusLookup        bool
+	SupportsPayoutReversal            bool
+	SupportsDisputeNotifications      bool
+	SupportsDisputeRetrieval          bool
+	SupportsDisputeStatusLookup       bool
+	SupportsEvidenceSubmission        bool
+	SupportsEvidenceFileUploads       bool
+	SupportsEvidenceSubmissionUpdates bool
+	SupportsDisputeWithdrawal         bool
+	SupportsDisputeOutcomeEvents      bool
+	SupportsDisputeFeeInfo            bool
+	SupportsDisputeReconciliation     bool
+	AllowsLateEvidenceSubmission      bool
 	Disabled                     bool
 }
 
@@ -117,11 +128,13 @@ type Provider struct {
 	payments      map[string]paymentState
 	payouts       map[string]payoutState
 	payoutByIdem  map[string]string
-	scripted      []ScriptedOutcome
-	payoutQueue   []ScriptedOutcome
-	refundQueue   []ScriptedOutcome
-	calls         atomic.Int64
-	payoutCalls   atomic.Int64
+	scripted        []ScriptedOutcome
+	payoutQueue     []ScriptedOutcome
+	refundQueue     []ScriptedOutcome
+	calls           atomic.Int64
+	payoutCalls     atomic.Int64
+	disputeInitOnce sync.Once
+	disputeStore    *sandboxDisputeStore
 }
 
 // New returns a deterministic Sandbox PaymentProvider.
@@ -190,12 +203,23 @@ func New(cfg Config) *Provider {
 		SupportsRecurring:            cfg.SupportsRecurring,
 		SupportsSplitSettlement:      cfg.SupportsSplitSettlement,
 		SupportsManagedBeneficiaries: cfg.SupportsManagedBeneficiaries,
-		SupportsPayouts:              cfg.SupportsPayouts,
-		SupportsPayoutStatusLookup:   cfg.SupportsPayoutStatusLookup,
-		SupportsPayoutReversal:       cfg.SupportsPayoutReversal,
-		Enabled:                      !cfg.Disabled,
-		Priority:                     priority,
-		CapacityPerMinute:            capPM,
+		SupportsPayouts:                   cfg.SupportsPayouts,
+		SupportsPayoutStatusLookup:        cfg.SupportsPayoutStatusLookup,
+		SupportsPayoutReversal:            cfg.SupportsPayoutReversal,
+		SupportsDisputeNotifications:      cfg.SupportsDisputeNotifications,
+		SupportsDisputeRetrieval:          cfg.SupportsDisputeRetrieval,
+		SupportsDisputeStatusLookup:       cfg.SupportsDisputeStatusLookup,
+		SupportsEvidenceSubmission:        cfg.SupportsEvidenceSubmission,
+		SupportsEvidenceFileUploads:       cfg.SupportsEvidenceFileUploads,
+		SupportsEvidenceSubmissionUpdates: cfg.SupportsEvidenceSubmissionUpdates,
+		SupportsDisputeWithdrawal:         cfg.SupportsDisputeWithdrawal,
+		SupportsDisputeOutcomeEvents:      cfg.SupportsDisputeOutcomeEvents,
+		SupportsDisputeFeeInfo:            cfg.SupportsDisputeFeeInfo,
+		SupportsDisputeReconciliation:     cfg.SupportsDisputeReconciliation,
+		AllowsLateEvidenceSubmission:      cfg.AllowsLateEvidenceSubmission,
+		Enabled:                           !cfg.Disabled,
+		Priority:                          priority,
+		CapacityPerMinute:                 capPM,
 	}
 	return &Provider{
 		name:         name,
@@ -566,13 +590,24 @@ func (p *Provider) FetchPayment(_ context.Context, providerRef string) (provider
 
 // WebhookPayload is the canonical JSON schema emitted by sandbox provider webhooks.
 type WebhookPayload struct {
-	EventID           string `json:"event_id"`
-	EventType         string `json:"event_type"` // payment.succeeded | payment.failed | payment.pending
-	ProviderReference string `json:"provider_reference"`
-	Amount            int64  `json:"amount,omitempty"`
-	Currency          string `json:"currency,omitempty"`
-	FailureCode       string `json:"failure_code,omitempty"`
-	FailureReason     string `json:"failure_reason,omitempty"`
+	EventID            string         `json:"event_id"`
+	EventType          string         `json:"event_type"` // payment.*, payout.*, refund.*, dispute.*, chargeback.*
+	ProviderReference  string         `json:"provider_reference"`
+	ProviderDisputeRef string         `json:"provider_dispute_ref,omitempty"`
+	Amount             int64          `json:"amount,omitempty"`
+	Currency           string         `json:"currency,omitempty"`
+	ReasonCode         string         `json:"reason_code,omitempty"`
+	ReasonDescription  string         `json:"reason_description,omitempty"`
+	Network            string         `json:"network,omitempty"`
+	DeadlineAt         string         `json:"deadline_at,omitempty"`
+	FeeAmount          int64          `json:"fee_amount,omitempty"`
+	FeeCurrency        string         `json:"fee_currency,omitempty"`
+	FundsWithheld      bool           `json:"funds_withheld,omitempty"`
+	WithheldAmount     int64          `json:"withheld_amount,omitempty"`
+	ReturnedAmount     int64          `json:"returned_amount,omitempty"`
+	FailureCode        string         `json:"failure_code,omitempty"`
+	FailureReason      string         `json:"failure_reason,omitempty"`
+	Metadata           map[string]any `json:"metadata,omitempty"`
 }
 
 // SignWebhook creates a signed HTTP header set and serialized payload for sandbox webhook testing.
@@ -640,21 +675,44 @@ func (p *Provider) VerifyWebhookSignature(headers http.Header, body []byte, now 
 		objType = "refund"
 		normStatus = provider.StatusFailed
 	default:
+		if dObj, dStat, ok := parseDisputeWebhookFields(payload.EventType, payload.Metadata); ok {
+			objType = dObj
+			normStatus = dStat
+			break
+		}
 		return provider.WebhookEvent{}, fmt.Errorf("%w: unknown event_type %q", provider.ErrMalformedWebhookEvent, payload.EventType)
 	}
+	var deadlinePtr *time.Time
+	if strings.TrimSpace(payload.DeadlineAt) != "" {
+		if parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(payload.DeadlineAt)); err == nil {
+			u := parsed.UTC()
+			deadlinePtr = &u
+		}
+	}
 	return provider.WebhookEvent{
-		Provider:          p.name,
-		ObjectType:        objType,
-		EventID:           eventID,
-		EventType:         payload.EventType,
-		ProviderReference: payload.ProviderReference,
-		Status:            normStatus,
-		Amount:            payload.Amount,
-		Currency:          payload.Currency,
-		FailureCode:       payload.FailureCode,
-		FailureReason:     payload.FailureReason,
-		Simulated:         true,
-		RawPayload:        append([]byte(nil), body...),
+		Provider:           p.name,
+		ObjectType:         objType,
+		EventID:            eventID,
+		EventType:          payload.EventType,
+		ProviderReference:  payload.ProviderReference,
+		ProviderDisputeRef: payload.ProviderDisputeRef,
+		Status:             normStatus,
+		Amount:             payload.Amount,
+		Currency:           payload.Currency,
+		ReasonCode:         payload.ReasonCode,
+		ReasonDescription:  payload.ReasonDescription,
+		Network:            payload.Network,
+		DeadlineAt:         deadlinePtr,
+		FeeAmount:          payload.FeeAmount,
+		FeeCurrency:        payload.FeeCurrency,
+		FundsWithheld:      payload.FundsWithheld,
+		WithheldAmount:     payload.WithheldAmount,
+		ReturnedAmount:     payload.ReturnedAmount,
+		FailureCode:        payload.FailureCode,
+		FailureReason:      payload.FailureReason,
+		Simulated:          true,
+		Metadata:           payload.Metadata,
+		RawPayload:         append([]byte(nil), body...),
 	}, nil
 }
 

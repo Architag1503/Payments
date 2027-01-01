@@ -256,9 +256,20 @@ type ProviderCapabilities struct {
 	SupportsRecurring          bool           `json:"supports_recurring"`
 	SupportsSplitSettlement    bool           `json:"supports_split_settlement"`
 	SupportsManagedBeneficiaries bool         `json:"supports_managed_beneficiaries"`
-	SupportsPayouts            bool           `json:"supports_payouts"`
-	SupportsPayoutStatusLookup bool           `json:"supports_payout_status_lookup"`
-	SupportsPayoutReversal     bool           `json:"supports_payout_reversal"`
+	SupportsPayouts                   bool           `json:"supports_payouts"`
+	SupportsPayoutStatusLookup        bool           `json:"supports_payout_status_lookup"`
+	SupportsPayoutReversal            bool           `json:"supports_payout_reversal"`
+	SupportsDisputeNotifications      bool           `json:"supports_dispute_notifications"`
+	SupportsDisputeRetrieval          bool           `json:"supports_dispute_retrieval"`
+	SupportsDisputeStatusLookup       bool           `json:"supports_dispute_status_lookup"`
+	SupportsEvidenceSubmission        bool           `json:"supports_evidence_submission"`
+	SupportsEvidenceFileUploads       bool           `json:"supports_evidence_file_uploads"`
+	SupportsEvidenceSubmissionUpdates bool           `json:"supports_evidence_submission_updates"`
+	SupportsDisputeWithdrawal         bool           `json:"supports_dispute_withdrawal"`
+	SupportsDisputeOutcomeEvents      bool           `json:"supports_dispute_outcome_events"`
+	SupportsDisputeFeeInfo            bool           `json:"supports_dispute_fee_info"`
+	SupportsDisputeReconciliation     bool           `json:"supports_dispute_reconciliation"`
+	AllowsLateEvidenceSubmission      bool           `json:"allows_late_evidence_submission"`
 	Restrictions               map[string]any `json:"restrictions,omitempty"`
 	Enabled                    bool           `json:"enabled"`
 	Priority                   int            `json:"priority"`
@@ -579,18 +590,29 @@ type SplitSettlementProvider interface {
 
 // WebhookEvent is the normalized event decoded from an authentic inbound provider webhook.
 type WebhookEvent struct {
-	Provider          string
-	ObjectType        string // "payment" | "payout" | "refund"
-	EventID           string
-	EventType         string
-	ProviderReference string
-	Status            string // SUCCEEDED, FAILED, PENDING, REVERSED, AUTHORIZED
-	Amount            int64
-	Currency          string
-	FailureCode       string
-	FailureReason     string
-	Simulated         bool
-	RawPayload        []byte
+	Provider           string
+	ObjectType         string // "payment" | "payout" | "refund" | "dispute"
+	EventID            string
+	EventType          string
+	ProviderReference  string
+	ProviderDisputeRef string
+	Status             string // SUCCEEDED, FAILED, PENDING, REVERSED, AUTHORIZED, OPENED, EVIDENCE_REQUIRED, WON, LOST, etc.
+	Amount             int64
+	Currency           string
+	ReasonCode         string
+	ReasonDescription  string
+	Network            string
+	DeadlineAt         *time.Time
+	FeeAmount          int64
+	FeeCurrency        string
+	FundsWithheld      bool
+	WithheldAmount     int64
+	ReturnedAmount     int64
+	FailureCode        string
+	FailureReason      string
+	Simulated          bool
+	Metadata           map[string]any
+	RawPayload         []byte
 }
 
 // MerchantAccountConfig binds a merchant to a provider's external sub-account identifier.

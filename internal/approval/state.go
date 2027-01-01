@@ -23,6 +23,10 @@ const (
 	OpSubscriptionPlanChange OperationType = "subscription.plan_change"
 	OpSubscriptionCancel     OperationType = "subscription.cancel"
 	OpPolicyActivate         OperationType = "policy.activate"
+	OpDisputeSubmitEvidence  OperationType = "dispute.submit_evidence"
+	OpDisputeWithdraw        OperationType = "dispute.withdraw"
+	OpDisputeAdjustment      OperationType = "dispute.financial_adjustment"
+	OpDisputeRefund          OperationType = "dispute.discretionary_refund"
 )
 
 // Valid reports whether op is a recognized real Paynest operation.
@@ -30,7 +34,8 @@ func (op OperationType) Valid() bool {
 	switch op {
 	case OpEscrowRelease, OpEscrowRefund, OpPayoutInitiate, OpSplitConfigChange,
 		OpPaymentRefund, OpWalletTransfer, OpSubscriptionPlanChange, OpSubscriptionCancel,
-		OpPolicyActivate:
+		OpPolicyActivate, OpDisputeSubmitEvidence, OpDisputeWithdraw,
+		OpDisputeAdjustment, OpDisputeRefund:
 		return true
 	default:
 		return false
@@ -40,7 +45,8 @@ func (op OperationType) Valid() bool {
 // MonetaryAmountRequired reports whether amount_minor > 0 is mandatory for op.
 func (op OperationType) MonetaryAmountRequired() bool {
 	switch op {
-	case OpSplitConfigChange, OpSubscriptionPlanChange, OpSubscriptionCancel, OpPolicyActivate:
+	case OpSplitConfigChange, OpSubscriptionPlanChange, OpSubscriptionCancel, OpPolicyActivate,
+		OpDisputeWithdraw:
 		return false
 	default:
 		return true
