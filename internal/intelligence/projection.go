@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/transfer/transferevents"
 	"github.com/fiston-user/payments/internal/wallet/walletdb"
 	"github.com/fiston-user/payments/internal/wallet/walletevents"
@@ -605,42 +606,42 @@ func (s *Service) buildFactSpecsFromWalletEvent(ctx context.Context, tx pgx.Tx, 
 			return nil, fmt.Errorf("%w: %w", ErrMalformedEvent, err)
 		}
 		specs := []factSpec{{
-			FactKey:        "refund:" + rf.RefundID.String() + ":merchant",
-			TenantID:       rf.MerchantID,
-			ActorRole:      "merchant",
-			CounterpartyID: rf.CustomerID,
-			SourceType:     "payment_refund",
-			SourceID:       rf.RefundID,
-			Status:         "completed",
-			Direction:      "outflow",
-			MetricBucket:   "refund",
-			AmountMinor:    rf.Amount,
-			Currency:       rf.Currency,
-			Provider:       rf.ProviderCode,
-			Description:    rf.Reason,
+			FactKey:           "refund:" + rf.RefundID.String() + ":merchant",
+			TenantID:          rf.MerchantID,
+			ActorRole:         "merchant",
+			CounterpartyID:    rf.CustomerID,
+			SourceType:        "payment_refund",
+			SourceID:          rf.RefundID,
+			Status:            "completed",
+			Direction:         "outflow",
+			MetricBucket:      "refund",
+			AmountMinor:       rf.Amount,
+			Currency:          rf.Currency,
+			Provider:          rf.ProviderCode,
+			Description:       rf.Reason,
 			ExcludeFromBudget: true,
-			OccurredAt:     occurredAt,
-			SourceEventID:  &eventID,
+			OccurredAt:        occurredAt,
+			SourceEventID:     &eventID,
 		}}
 		if rf.CustomerID != nil && *rf.CustomerID != uuid.Nil && *rf.CustomerID != rf.MerchantID {
 			cp := rf.MerchantID
 			specs = append(specs, factSpec{
-				FactKey:        "refund:" + rf.RefundID.String() + ":customer",
-				TenantID:       *rf.CustomerID,
-				ActorRole:      "customer",
-				CounterpartyID: &cp,
-				SourceType:     "payment_refund",
-				SourceID:       rf.RefundID,
-				Status:         "completed",
-				Direction:      "inflow",
-				MetricBucket:   "refund",
-				AmountMinor:    rf.Amount,
-				Currency:       rf.Currency,
-				Provider:       rf.ProviderCode,
-				Description:    rf.Reason,
+				FactKey:           "refund:" + rf.RefundID.String() + ":customer",
+				TenantID:          *rf.CustomerID,
+				ActorRole:         "customer",
+				CounterpartyID:    &cp,
+				SourceType:        "payment_refund",
+				SourceID:          rf.RefundID,
+				Status:            "completed",
+				Direction:         "inflow",
+				MetricBucket:      "refund",
+				AmountMinor:       rf.Amount,
+				Currency:          rf.Currency,
+				Provider:          rf.ProviderCode,
+				Description:       rf.Reason,
 				ExcludeFromBudget: false, // offsets customer category/overall budget spend
-				OccurredAt:     occurredAt,
-				SourceEventID:  &eventID,
+				OccurredAt:        occurredAt,
+				SourceEventID:     &eventID,
 			})
 		}
 		return specs, nil
@@ -923,7 +924,7 @@ func (s *Service) buildFactSpecsFromTransferEvent(ctx context.Context, tx pgx.Tx
 }
 
 func sanitizeDescription(s string) string {
-	s = rePAN.ReplaceAllString(s, "[REDACTED]")
+	s = approval.RedactRawPAN(s)
 	if len(s) > 240 {
 		return s[:240]
 	}

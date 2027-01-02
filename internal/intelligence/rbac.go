@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -61,19 +60,13 @@ func ActorFromRequest(r *http.Request) Actor {
 	}
 }
 
-// Sensitive content guards (prevent card numbers, CVVs, banking secrets inside rules/descriptions/notes).
-var (
-	rePAN          = regexp.MustCompile(`\b\d{12,19}\b`)
-	reSensitiveKey = regexp.MustCompile(`(?i)\b(cvv|cvc|card_number|pan|pin|secret_key|private_key|account_number|iban|routing_number|swift_bic|sort_code|ifsc|sk_live|sk_test|whsec|rk_live|rk_test)(?:[=:\s_\-]|\b)`)
-)
-
 // ValidateNoSensitiveData rejects raw PANs, CVVs, banking credentials, and secrets.
 func ValidateNoSensitiveData(fields ...string) error {
 	for _, f := range fields {
 		if strings.TrimSpace(f) == "" {
 			continue
 		}
-		if rePAN.MatchString(f) || reSensitiveKey.MatchString(f) {
+		if approval.ContainsSensitiveCredentials(f) {
 			return ErrCredentialsRefused
 		}
 	}

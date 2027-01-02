@@ -109,6 +109,25 @@ func TestCanonicalDigestDeterministicAndTamperProof(t *testing.T) {
 	if _, _, _, _, err := BuildCanonicalDigest(rawCard, key); !errors.Is(err, ErrCredentialsRejected) {
 		t.Fatalf("expected ErrCredentialsRejected, got %v", err)
 	}
+
+	// UUIDs whose 12-char node segment contains only decimal digits must NOT trigger false PAN rejection,
+	// whereas non-UUID 12-19 digit numbers or malformed prefixed tokens MUST still be rejected.
+	if ContainsSensitiveCredentials(`{"stage_id":"a1b2c3d4-e5f6-4789-abcd-019283746512","nil":"00000000-0000-0000-0000-000000000000"}`) {
+		t.Fatal("valid UUID with all-decimal node suffix triggered false PAN positive")
+	}
+	for _, bad := range []string{
+		`{"note":"123456789012"}`,
+		`{"note":"zzzzzzzz-zzzz-zzzz-zzzz-019283746512"}`,
+		`{"note":"a1b2c3d4-e5f6-4789-abcd-01928374651234"}`,
+		`{"whsec":"whsec_test_123"}`,
+	} {
+		if !ContainsSensitiveCredentials(bad) {
+			t.Fatalf("expected sensitive credential rejection for %s", bad)
+		}
+	}
+	if got := RedactRawPAN("uuid a1b2c3d4-e5f6-4789-abcd-019283746512 paid pan 4111222233334444"); got != "uuid a1b2c3d4-e5f6-4789-abcd-019283746512 paid pan [REDACTED]" {
+		t.Fatalf("unexpected RedactRawPAN output: %q", got)
+	}
 }
 
 func TestPolicyValidationAndLeastPrivilegeRoles(t *testing.T) {

@@ -1,10 +1,12 @@
 package dispute
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -312,19 +314,35 @@ func (h *Handler) uploadEvidence(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	maxBytes := h.svc.maxEvidenceBytes()
 	var in UploadEvidenceInput
 	if strings.HasPrefix(ct, "multipart/form-data") {
-		if err := r.ParseMultipartForm(16 << 20); err != nil {
-			return err
+		r.Body = http.MaxBytesReader(w, r.Body, maxBytes+(512<<10))
+		if err := r.ParseMultipartForm(maxBytes); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				return httpx.NewError(http.StatusRequestEntityTooLarge, "request_too_large", "evidence upload exceeds maximum allowed size")
+			}
+			return httpx.NewError(http.StatusBadRequest, "invalid_multipart", "invalid multipart form upload")
+		}
+		if r.MultipartForm != nil {
+			defer func() { _ = r.MultipartForm.RemoveAll() }()
 		}
 		f, hdr, err := r.FormFile("file")
 		if err != nil {
-			return err
+			return httpx.NewError(http.StatusBadRequest, "invalid_multipart", "missing file field in multipart upload")
 		}
 		defer f.Close()
-		data, err := io.ReadAll(io.LimitReader(f, 16<<20))
+		data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 		if err != nil {
-			return err
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				return httpx.NewError(http.StatusRequestEntityTooLarge, "request_too_large", "evidence upload exceeds maximum allowed size")
+			}
+			return httpx.NewError(http.StatusBadRequest, "invalid_multipart", "failed to read uploaded file")
+		}
+		if int64(len(data)) > maxBytes {
+			return httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "uploaded evidence exceeds maximum allowed file size")
 		}
 		in.Category = r.FormValue("category")
 		in.Filename = hdr.Filename
@@ -348,7 +366,10 @@ func (h *Handler) uploadEvidence(w http.ResponseWriter, r *http.Request) error {
 		}
 		raw, decErr := base64.StdEncoding.DecodeString(body.DataBase64)
 		if decErr != nil {
-			return decErr
+			return httpx.NewError(http.StatusBadRequest, "invalid_base64", "data_base64 must be valid base64")
+		}
+		if int64(len(raw)) > maxBytes {
+			return httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "uploaded evidence exceeds maximum allowed file size")
 		}
 		in = UploadEvidenceInput{
 			EvidenceID:     body.EvidenceID,
@@ -429,7 +450,9 @@ func (h *Handler) downloadEvidence(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	w.Header().Set("Content-Type", resp.MediaType)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+resp.Filename+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+sanitizeDispositionFilename(resp.Filename)+`"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-SHA256", resp.ContentSHA256)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
@@ -732,3 +755,25 @@ func (h *Handler) workerTick(w http.ResponseWriter, r *http.Request) error {
 }
 
 var _ = errors.New
+var _ = bytes.MinRead
+
+func (s *Service) maxEvidenceBytes() int64 {
+	if s != nil && s.storage != nil && s.storage.MaxSizeBytes() > 0 {
+		return s.storage.MaxSizeBytes()
+	}
+	return 10 << 20
+}
+
+func sanitizeDispositionFilename(raw string) string {
+	base := filepath.Base(strings.TrimSpace(raw))
+	clean := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == '"' || r == '\\' || r == ';' {
+			return '_'
+		}
+		return r
+	}, base)
+	if clean == "" || clean == "." || clean == ".." {
+		return "evidence.bin"
+	}
+	return clean
+}

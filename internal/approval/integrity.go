@@ -14,8 +14,67 @@ import (
 
 var (
 	reRawPAN       = regexp.MustCompile(`\b\d{12,19}\b`)
-	reSensitiveKey = regexp.MustCompile(`(?i)\b(cvv|cvc|card_number|pan|pin|secret_key|private_key|account_number|iban|routing_number|swift_bic|sort_code|ifsc|sk_live|sk_test|rzp_live)(?:[=:\s_\-]|\b)`)
+	reSensitiveKey = regexp.MustCompile(`(?i)\b(cvv|cvc|card_number|pan|pin|secret_key|private_key|account_number|iban|routing_number|swift_bic|sort_code|ifsc|sk_live|sk_test|rk_live|rk_test|rzp_live|whsec)(?:[=:\s_\-]|\b)`)
 )
+
+func isUUIDTokenAt(s string, digitStart, digitEnd int) bool {
+	if digitEnd-digitStart != 12 || digitStart < 24 {
+		return false
+	}
+	isTokenChar := func(b byte) bool {
+		return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F') || b == '-'
+	}
+	if digitEnd < len(s) && isTokenChar(s[digitEnd]) {
+		return false
+	}
+	if digitStart > 24 && isTokenChar(s[digitStart-25]) {
+		return false
+	}
+	_, err := uuid.Parse(s[digitStart-24 : digitEnd])
+	return err == nil
+}
+
+// ContainsRawPAN reports whether s contains a 12-to-19-digit sequence resembling a raw card PAN,
+// while ignoring canonical 8-4-4-4-12 UUID node segments that happen to be all decimal digits.
+func ContainsRawPAN(s string) bool {
+	for _, idx := range reRawPAN.FindAllStringIndex(s, -1) {
+		if isUUIDTokenAt(s, idx[0], idx[1]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// ContainsSensitiveCredentials reports whether s contains a raw PAN-like sequence or sensitive
+// credential/secret marker.
+func ContainsSensitiveCredentials(s string) bool {
+	return ContainsRawPAN(s) || reSensitiveKey.MatchString(s)
+}
+
+// RedactRawPAN replaces non-UUID 12-to-19-digit raw PAN-like sequences with [REDACTED].
+func RedactRawPAN(s string) string {
+	matches := reRawPAN.FindAllStringIndex(s, -1)
+	if len(matches) == 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	last := 0
+	for _, idx := range matches {
+		if isUUIDTokenAt(s, idx[0], idx[1]) {
+			continue
+		}
+		b.WriteString(s[last:idx[0]])
+		b.WriteString("[REDACTED]")
+		last = idx[1]
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
 
 // sanitizeParams ensures no raw card PANs, CVVs, banking account numbers, or secrets
 // ever enter immutable approval snapshots or audit logs.
@@ -23,7 +82,7 @@ func sanitizeParams(raw json.RawMessage) (json.RawMessage, error) {
 	if len(raw) == 0 {
 		return json.RawMessage(`{}`), nil
 	}
-	if reRawPAN.Match(raw) || reSensitiveKey.Match(raw) {
+	if ContainsSensitiveCredentials(string(raw)) {
 		return nil, ErrCredentialsRejected
 	}
 	// Canonicalize JSON by decoding into any and re-marshaling (encoding/json sorts map keys deterministically).
@@ -72,7 +131,7 @@ func BuildCanonicalDigest(p SnapshotPayload, serverKey []byte) (paramsJSON []byt
 	tt := strings.ToLower(strings.TrimSpace(p.TargetType))
 	cur := strings.ToUpper(strings.TrimSpace(p.Currency))
 	rec := strings.TrimSpace(p.RecipientRef)
-	if reRawPAN.MatchString(rec) || reSensitiveKey.MatchString(rec) {
+	if ContainsSensitiveCredentials(rec) {
 		return nil, "", "", "", ErrCredentialsRejected
 	}
 	recUID := ""
