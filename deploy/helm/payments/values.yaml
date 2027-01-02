@@ -1,7 +1,7 @@
 # What's the same in every environment. Each one has a file of its own, like
 # values-kind.yaml, with only what's different there.
 image:
-  repository: payments
+  repository: payments  # local/kind default (`payments/<service>:<tag>`); set `ghcr.io/architag1503/payments` for CI-published GHCR images
   tag: ""  # the version to run: required, and never latest
   pullPolicy: IfNotPresent
 
@@ -61,6 +61,7 @@ services:
       WALLET_DISPUTE_WORKER_EVERY: "15s"
       WALLET_DISPUTE_LEASE_TTL: "30s"
       DISPUTE_HIGH_VALUE_THRESHOLD_MINOR: "10000000"
+      WALLET_INTELLIGENCE_WORKER_EVERY: "1m"
     resources:
       requests: {cpu: 50m, memory: 32Mi}
       limits: {memory: 256Mi}

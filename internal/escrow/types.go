@@ -3,10 +3,10 @@ package escrow
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/fiston-user/payments/internal/approval"
 	"github.com/fiston-user/payments/internal/fx"
 	"github.com/fiston-user/payments/internal/platform/apperr"
 	"github.com/fiston-user/payments/internal/wallet/walletdb"
@@ -43,17 +43,12 @@ var (
 	ErrPayoutNotRetryable    = apperr.NewRule("payout_not_retryable", "payout status does not permit blind retry")
 )
 
-var (
-	reRawPAN       = regexp.MustCompile(`\b\d{12,19}\b`)
-	reSensitiveKey = regexp.MustCompile(`(?i)\b(cvv|cvc|card_number|pan|pin|secret_key|private_key|account_number|iban|routing_number|swift_bic|sort_code|ifsc|sk_live|sk_test|rzp_live)(?:[=:\s_\-]|\b)`)
-)
-
 // rejectRawCredentials blocks accidental storage of raw PANs, CVVs, banking credentials, or provider secrets.
 func rejectRawCredentials(val string) error {
 	if strings.TrimSpace(val) == "" {
 		return nil
 	}
-	if reRawPAN.MatchString(val) || reSensitiveKey.MatchString(val) {
+	if approval.ContainsSensitiveCredentials(val) {
 		return ErrCredentialRejected
 	}
 	return nil

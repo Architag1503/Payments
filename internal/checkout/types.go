@@ -108,27 +108,27 @@ type Payment struct {
 	InvoiceID              *uuid.UUID `json:"invoice_id,omitempty"`
 	PaymentAuthorizationID *uuid.UUID `json:"payment_authorization_id,omitempty"`
 	MerchantID             uuid.UUID  `json:"merchant_id"`
-	MerchantWalletID      uuid.UUID  `json:"merchant_wallet_id"`
-	CustomerID            *uuid.UUID `json:"customer_id,omitempty"`
-	PayerWalletID         *uuid.UUID `json:"payer_wallet_id,omitempty"`
-	Amount                int64      `json:"amount"`
-	Currency              string     `json:"currency"`
-	FormattedAmount       string     `json:"formatted_amount"`
-	PaymentMethod         string     `json:"payment_method"`
-	Provider              string     `json:"provider"`
-	ProviderReference     string     `json:"provider_reference,omitempty"`
-	ProviderActionURL     string     `json:"provider_action_url,omitempty"`
-	Region                string     `json:"region,omitempty"`
-	RoutingDecisionID     *uuid.UUID `json:"routing_decision_id,omitempty"`
-	AttemptCount          int32      `json:"attempt_count,omitempty"`
-	InternalTransactionID *uuid.UUID `json:"internal_transaction_id,omitempty"`
-	ReceiptAssetID        *uuid.UUID `json:"receipt_asset_id,omitempty"`
-	Status                string     `json:"status"`
-	FailureCode           string     `json:"failure_code,omitempty"`
-	FailureReason         string     `json:"failure_reason,omitempty"`
-	CreatedAt             time.Time  `json:"created_at"`
-	UpdatedAt             time.Time  `json:"updated_at"`
-	SettledAt             *time.Time `json:"settled_at,omitempty"`
+	MerchantWalletID       uuid.UUID  `json:"merchant_wallet_id"`
+	CustomerID             *uuid.UUID `json:"customer_id,omitempty"`
+	PayerWalletID          *uuid.UUID `json:"payer_wallet_id,omitempty"`
+	Amount                 int64      `json:"amount"`
+	Currency               string     `json:"currency"`
+	FormattedAmount        string     `json:"formatted_amount"`
+	PaymentMethod          string     `json:"payment_method"`
+	Provider               string     `json:"provider"`
+	ProviderReference      string     `json:"provider_reference,omitempty"`
+	ProviderActionURL      string     `json:"provider_action_url,omitempty"`
+	Region                 string     `json:"region,omitempty"`
+	RoutingDecisionID      *uuid.UUID `json:"routing_decision_id,omitempty"`
+	AttemptCount           int32      `json:"attempt_count,omitempty"`
+	InternalTransactionID  *uuid.UUID `json:"internal_transaction_id,omitempty"`
+	ReceiptAssetID         *uuid.UUID `json:"receipt_asset_id,omitempty"`
+	Status                 string     `json:"status"`
+	FailureCode            string     `json:"failure_code,omitempty"`
+	FailureReason          string     `json:"failure_reason,omitempty"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
+	SettledAt              *time.Time `json:"settled_at,omitempty"`
 }
 
 // PaymentStateEvent is one immutable transition in a payment's audit log.
@@ -285,27 +285,27 @@ func toPayment(row walletdb.Payment) Payment {
 		InvoiceID:              row.InvoiceID,
 		PaymentAuthorizationID: row.PaymentAuthorizationID,
 		MerchantID:             row.MerchantID,
-		MerchantWalletID:      row.MerchantWalletID,
-		CustomerID:            row.CustomerID,
-		PayerWalletID:         row.PayerWalletID,
-		Amount:                row.Amount,
-		Currency:              row.Currency,
-		FormattedAmount:       formatMinor(row.Amount, row.Currency),
-		PaymentMethod:         row.PaymentMethod,
-		Provider:              row.Provider,
-		ProviderReference:     row.ProviderReference,
-		ProviderActionURL:     row.ProviderActionUrl,
-		Region:                row.Region,
-		RoutingDecisionID:     row.RoutingDecisionID,
-		AttemptCount:          row.AttemptCount,
-		InternalTransactionID: row.InternalTransactionID,
-		ReceiptAssetID:        row.ReceiptAssetID,
-		Status:                row.Status,
-		FailureCode:           row.FailureCode,
-		FailureReason:         row.FailureReason,
-		CreatedAt:             row.CreatedAt,
-		UpdatedAt:             row.UpdatedAt,
-		SettledAt:             settled,
+		MerchantWalletID:       row.MerchantWalletID,
+		CustomerID:             row.CustomerID,
+		PayerWalletID:          row.PayerWalletID,
+		Amount:                 row.Amount,
+		Currency:               row.Currency,
+		FormattedAmount:        formatMinor(row.Amount, row.Currency),
+		PaymentMethod:          row.PaymentMethod,
+		Provider:               row.Provider,
+		ProviderReference:      row.ProviderReference,
+		ProviderActionURL:      row.ProviderActionUrl,
+		Region:                 row.Region,
+		RoutingDecisionID:      row.RoutingDecisionID,
+		AttemptCount:           row.AttemptCount,
+		InternalTransactionID:  row.InternalTransactionID,
+		ReceiptAssetID:         row.ReceiptAssetID,
+		Status:                 row.Status,
+		FailureCode:            row.FailureCode,
+		FailureReason:          row.FailureReason,
+		CreatedAt:              row.CreatedAt,
+		UpdatedAt:              row.UpdatedAt,
+		SettledAt:              settled,
 	}
 }
 

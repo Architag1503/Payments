@@ -16,6 +16,7 @@ import (
 	"github.com/fiston-user/payments/internal/provider"
 	"github.com/fiston-user/payments/internal/wallet"
 	"github.com/fiston-user/payments/internal/wallet/walletdb"
+	"github.com/fiston-user/payments/internal/wallet/walletevents"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -148,11 +149,11 @@ func (s *Service) RefundPayment(
 	}
 
 	var (
-		out         PaymentRefundResult
-		gated       *approval.ApprovalRequiredError
-		needPSP     bool
-		refundRow   walletdb.PaymentRefund
-		payRow      walletdb.Payment
+		out       PaymentRefundResult
+		gated     *approval.ApprovalRequiredError
+		needPSP   bool
+		refundRow walletdb.PaymentRefund
+		payRow    walletdb.Payment
 	)
 
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
@@ -255,10 +256,24 @@ func (s *Service) RefundPayment(
 			if err != nil {
 				return err
 			}
+			if err := wallet.EnqueueOutbox(ctx, q, walletevents.PaymentRefunded, row.ID, walletevents.PaymentRefundEvent{
+				RefundID:        row.ID,
+				PaymentID:       p.ID,
+				MerchantID:      p.MerchantID,
+				CustomerID:      p.CustomerID,
+				DestinationType: "wallet",
+				Amount:          req.Amount,
+				Currency:        p.Currency,
+				ProviderCode:    "wallet",
+				Status:          "SUCCEEDED",
+				Reason:          row.Reason,
+			}); err != nil {
+				return err
+			}
 			_ = audit.Record(ctx, tx, audit.Event{
-				Actor:  callerID.String(),
-				Action: "payment.refunded",
-				Target: p.ID.String(),
+				Actor:   callerID.String(),
+				Action:  "payment.refunded",
+				Target:  p.ID.String(),
 				Details: map[string]any{"refund_id": row.ID, "amount": req.Amount, "currency": p.Currency},
 			})
 			out = PaymentRefundResult{Refund: toPaymentRefund(row), Payment: toPayment(p)}
@@ -280,17 +295,17 @@ func (s *Service) RefundPayment(
 		}
 		resTxID := resTx.ID
 		row, err := q.CreatePaymentRefund(ctx, walletdb.CreatePaymentRefundParams{
-			PaymentID:      p.ID,
-			MerchantID:     p.MerchantID,
-			Amount:         req.Amount,
-			Currency:       p.Currency,
+			PaymentID:       p.ID,
+			MerchantID:      p.MerchantID,
+			Amount:          req.Amount,
+			Currency:        p.Currency,
 			DestinationType: "provider",
-			ProviderCode:   p.Provider,
-			Status:         "PENDING",
-			ReserveTxID:    &resTxID,
-			IdempotencyKey: idempotencyKey,
-			Reason:         strings.TrimSpace(req.Reason),
-			ActorID:        callerID.String(),
+			ProviderCode:    p.Provider,
+			Status:          "PENDING",
+			ReserveTxID:     &resTxID,
+			IdempotencyKey:  idempotencyKey,
+			Reason:          strings.TrimSpace(req.Reason),
+			ActorID:         callerID.String(),
 		})
 		if err != nil {
 			return err
@@ -376,13 +391,31 @@ func (s *Service) RefundPayment(
 			CompletedAt:       pgtype.Timestamptz{Time: now, Valid: true},
 			ID:                refundRow.ID,
 		})
+		if err != nil {
+			return err
+		}
 		if err == nil {
 			out.Refund = toPaymentRefund(upd)
 		}
+		if err := wallet.EnqueueOutbox(ctx, q, walletevents.PaymentRefunded, refundRow.ID, walletevents.PaymentRefundEvent{
+			RefundID:          refundRow.ID,
+			PaymentID:         payRow.ID,
+			MerchantID:        payRow.MerchantID,
+			CustomerID:        payRow.CustomerID,
+			DestinationType:   "provider",
+			Amount:            refundRow.Amount,
+			Currency:          refundRow.Currency,
+			ProviderCode:      payRow.Provider,
+			ProviderRefundRef: res.RefundReference,
+			Status:            "SUCCEEDED",
+			Reason:            refundRow.Reason,
+		}); err != nil {
+			return err
+		}
 		_ = audit.Record(ctx, tx, audit.Event{
-			Actor:  callerID.String(),
-			Action: "payment.refunded",
-			Target: payRow.ID.String(),
+			Actor:   callerID.String(),
+			Action:  "payment.refunded",
+			Target:  payRow.ID.String(),
 			Details: map[string]any{"refund_id": refundRow.ID, "provider_ref": res.RefundReference, "amount": refundRow.Amount},
 		})
 		return err

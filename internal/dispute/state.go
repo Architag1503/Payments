@@ -66,15 +66,15 @@ const (
 type FinancialStatus string
 
 const (
-	FinNone         FinancialStatus = "NONE"
-	FinWithheld     FinancialStatus = "WITHHELD"
-	FinFeeCharged   FinancialStatus = "FEE_CHARGED"
-	FinLossSettled  FinancialStatus = "LOSS_SETTLED"
-	FinReturnPend   FinancialStatus = "RETURN_PENDING"
-	FinReturned     FinancialStatus = "RETURNED"
-	FinRefunded     FinancialStatus = "REFUNDED"
-	FinReversed     FinancialStatus = "REVERSED"
-	FinRequiresRec  FinancialStatus = "REQUIRES_RECONCILIATION"
+	FinNone        FinancialStatus = "NONE"
+	FinWithheld    FinancialStatus = "WITHHELD"
+	FinFeeCharged  FinancialStatus = "FEE_CHARGED"
+	FinLossSettled FinancialStatus = "LOSS_SETTLED"
+	FinReturnPend  FinancialStatus = "RETURN_PENDING"
+	FinReturned    FinancialStatus = "RETURNED"
+	FinRefunded    FinancialStatus = "REFUNDED"
+	FinReversed    FinancialStatus = "REVERSED"
+	FinRequiresRec FinancialStatus = "REQUIRES_RECONCILIATION"
 )
 
 var ErrInvalidTransition = errors.New("invalid dispute status transition")

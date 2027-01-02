@@ -235,7 +235,7 @@ func (s *Service) recordAuditTx(ctx context.Context, tx pgx.Tx, q *walletdb.Quer
 		if err != nil {
 			return err
 		}
-		if reRawPAN.Match(b) || reSensitiveKey.Match(b) {
+		if ContainsSensitiveCredentials(string(b)) {
 			return ErrCredentialsRejected
 		}
 		metaBytes = b

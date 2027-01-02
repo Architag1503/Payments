@@ -1,6 +1,8 @@
 package wallet
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,28 +43,43 @@ func assetIDParam(r *http.Request) (uuid.UUID, error) {
 }
 
 func (h *AssetHandler) upload(w http.ResponseWriter, r *http.Request) error {
-	maxRequest := h.svc.maxBytes() + (256 << 10) // allow multipart boundary/header overhead
+	maxFileBytes := h.svc.maxBytes()
+	maxRequest := maxFileBytes + (256 << 10) // allow multipart boundary/header overhead
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequest)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return httpx.NewError(http.StatusBadRequest, "bad_request", "request must be multipart/form-data")
 	}
 
+	const maxMultipartParts = 16
 	var category, resourceID, filename, declaredType string
-	var fileBody io.Reader
-	for {
+	var fileData []byte
+	var hasFile bool
+	for parts := 0; ; parts++ {
 		part, err := mr.NextPart()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				return httpx.NewError(http.StatusRequestEntityTooLarge, "request_too_large", "upload exceeds maximum allowed size")
+			}
 			return httpx.NewError(http.StatusBadRequest, "bad_request", "invalid multipart upload")
+		}
+		if parts >= maxMultipartParts {
+			_ = part.Close()
+			return httpx.NewError(http.StatusBadRequest, "bad_request", "too many multipart form parts")
 		}
 		switch part.FormName() {
 		case "category":
 			b, err := io.ReadAll(io.LimitReader(part, 128))
 			_ = part.Close()
 			if err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					return httpx.NewError(http.StatusRequestEntityTooLarge, "request_too_large", "upload exceeds maximum allowed size")
+				}
 				return err
 			}
 			category = string(b)
@@ -70,39 +87,51 @@ func (h *AssetHandler) upload(w http.ResponseWriter, r *http.Request) error {
 			b, err := io.ReadAll(io.LimitReader(part, 256))
 			_ = part.Close()
 			if err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					return httpx.NewError(http.StatusRequestEntityTooLarge, "request_too_large", "upload exceeds maximum allowed size")
+				}
 				return err
 			}
 			resourceID = string(b)
 		case "file":
+			if hasFile {
+				_ = part.Close()
+				return httpx.NewError(http.StatusBadRequest, "bad_request", "multiple file parts are not supported")
+			}
 			filename = part.FileName()
 			declaredType = part.Header.Get("Content-Type")
-			fileBody = part
+			b, err := io.ReadAll(io.LimitReader(part, maxFileBytes+1))
+			_ = part.Close()
+			if err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					return httpx.NewError(http.StatusRequestEntityTooLarge, "request_too_large", "upload exceeds maximum allowed size")
+				}
+				return httpx.NewError(http.StatusBadRequest, "bad_request", "failed to read uploaded file")
+			}
+			if int64(len(b)) > maxFileBytes {
+				return httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "uploaded file exceeds maximum allowed size")
+			}
+			fileData = b
+			hasFile = true
 		default:
 			_ = part.Close()
 		}
-		if fileBody != nil {
-			// Stream the file part immediately rather than buffering extra form parts.
-			break
-		}
 	}
 
-	if fileBody == nil {
+	if !hasFile {
 		var v apperr.ValidationError
 		v.Add("file", "multipart file part is required")
 		return v.Err()
 	}
-	defer func() {
-		if c, ok := fileBody.(io.Closer); ok {
-			_ = c.Close()
-		}
-	}()
 
 	asset, err := h.svc.Upload(r.Context(), caller(r.Context()), UploadAssetInput{
 		Category:    category,
 		ResourceID:  resourceID,
 		Filename:    filename,
 		ContentType: declaredType,
-		Body:        fileBody,
+		Body:        bytes.NewReader(fileData),
 	})
 	if err != nil {
 		return err

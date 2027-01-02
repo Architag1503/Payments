@@ -1,43 +1,63 @@
-# Every pull request, and every push to main: lint, test, and build the images.
+# Every pull request, push to main, and daily security schedule validates formatting,
+# static analysis, vulnerabilities, proto contracts, migrations, unit/integration/race
+# suites, deployment manifests, container builds, and k6 load benchmarks.
 name: ci
 
 on:
   pull_request:
   push:
     branches: [main]
-  # New vulnerabilities are found in code that hasn't changed: main gets
-  # checked every morning too.
   schedule:
     - cron: "0 6 * * *"
 
-# A new push to a pull request cancels the run that's still going for it. On
-# main, every commit gets a complete run, and its images.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# Least privilege: every job can read the code, and nothing else, unless it
-# asks for more.
 permissions:
   contents: read
 
-# Actions are pinned to a commit: a tag can be moved, a commit can't.
 jobs:
-  lint:
+  format-and-lint:
+    name: Format, vet, and staticcheck
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod # the version in go.mod, nothing else
+          go-version-file: go.mod
+      - name: Verify gofmt formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
       - run: go vet ./...
       - run: go tool staticcheck ./...
-      # Every module is the one go.sum says it is, and nothing we call has a
-      # known vulnerability.
+
+  security-scan:
+    name: Dependency verification and govulncheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
       - run: go mod verify
       - run: go tool govulncheck ./...
-      # buf lints our contracts and, on pull requests, refuses breaking changes,
-      # compared with the base branch. Nothing is pushed to the Buf registry.
+
+  proto-contracts:
+    name: Protobuf lint and breaking check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
           version: 1.72.0
@@ -46,31 +66,246 @@ jobs:
           push: false
           pr_comment: false
 
-  test:
+  migrations-and-sqlc:
+    name: Database migrations and sqlc consistency
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: payments
+          POSTGRES_PASSWORD: payments
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd="pg_isready -U payments"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod # the version in go.mod, nothing else
+          go-version-file: go.mod
+      - name: Install sqlc and migrate
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          set -Eeuo pipefail
+          go version
+          go env GOTOOLCHAIN
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+          go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1
+          sqlc version
+          migrate -version
+      - name: Verify sqlc generated code is up to date
+        run: |
+          set -Eeuo pipefail
+          mapfile -t configs < <(find . -maxdepth 4 -type f \( -name 'sqlc.yaml' -o -name 'sqlc.yml' \) | sort)
+          if [ "${#configs[@]}" -eq 0 ]; then
+            echo "ERROR: no sqlc configuration files found" >&2
+            exit 1
+          fi
+          for qdir in db/*/queries; do
+            svc=$(basename "$(dirname "$qdir")")
+            if ! grep -q "$qdir" "${configs[@]}"; then
+              echo "ERROR: query directory $qdir ($svc) is not referenced in any sqlc configuration" >&2
+              exit 1
+            fi
+          done
+          for cfg in "${configs[@]}"; do
+            cfg_dir=$(dirname "$cfg")
+            echo "Generating sqlc for $cfg (pass 1/2)..."
+            (cd "$cfg_dir" && sqlc generate -f "$(basename "$cfg")")
+            git diff --exit-code
+            echo "Generating sqlc for $cfg (pass 2/2 determinism check)..."
+            (cd "$cfg_dir" && sqlc generate -f "$(basename "$cfg")")
+            git diff --exit-code
+          done
+          untracked=$(git ls-files --others --exclude-standard -- internal/)
+          if [ -n "$untracked" ]; then
+            echo "ERROR: untracked generated files detected:" >&2
+            echo "$untracked" >&2
+            exit 1
+          fi
+          echo "sqlc generation: PASS"
+          echo "generated-code drift: NONE"
+      - name: Verify migrations (up, down 1, re-up) across all 5 databases
+        env:
+          PGPASSWORD: payments
+        run: |
+          set -Eeuo pipefail
+          current_svc=""
+          current_step=""
+          trap 'rc=$?; echo "ERROR: service=${current_svc:-setup} step=${current_step:-unknown} target=localhost:5432/${current_svc:-postgres} line=$LINENO exit=$rc" >&2; exit $rc' ERR
+
+          psql_super() {
+            PGPASSWORD=payments psql -h localhost -p 5432 -U payments -v ON_ERROR_STOP=1 "$@"
+          }
+
+          create_role_if_missing() {
+            local role_name="$1"
+            local role_pass="$2"
+            psql_super -d postgres -v role="$role_name" -v pass="$role_pass" <<'SQL'
+          SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'role', :'pass')
+          WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'role') \gexec
+          SQL
+          }
+
+          assert_migration_state() {
+            local svc="$1" owner_role="$2" want_ver="$3"
+            local state
+            state=$(PGPASSWORD="$owner_role" psql -h localhost -p 5432 -U "$owner_role" -d "$svc" -v ON_ERROR_STOP=1 -tAc \
+              "SELECT coalesce((SELECT version::text || ':' || dirty::text FROM schema_migrations LIMIT 1), 'empty');")
+            echo "  -> $svc schema_migrations state: $state (want=${want_ver}:false)"
+            if [ "$want_ver" = "0" ]; then
+              [ "$state" = "empty" ]
+            else
+              [ "$state" = "${want_ver}:false" ]
+            fi
+          }
+
+          expected_spec() {
+            case "$1" in
+              auth)         echo "4|users refresh_tokens" ;;
+              wallet)       echo "20|accounts entries holds payments routing_policies subscriptions escrow_arrangements approval_requests disputes analytics_transaction_facts budget_profiles savings_goals" ;;
+              transfer)     echo "5|transfers transfer_steps outbox risk_decisions audit_log" ;;
+              notification) echo "1|notifications dead_letters" ;;
+              webhook)      echo "2|webhook_endpoints webhook_deliveries provider_webhook_events" ;;
+              *) echo "unknown service $1" >&2; return 1 ;;
+            esac
+          }
+
+          for svc in auth wallet transfer notification webhook; do
+            current_svc="$svc"
+            IFS='|' read -r want_ver want_tables <<< "$(expected_spec "$svc")"
+            owner_role="${svc}_owner"
+            app_role="${svc}_app"
+
+            current_step="create_roles_and_database"
+            echo "=== Auditing migrations for service=$svc (owner=$owner_role app=$app_role expected_version=$want_ver) ==="
+            create_role_if_missing "$owner_role" "$owner_role"
+            create_role_if_missing "$app_role" "$app_role"
+            psql_super -d postgres -c "CREATE DATABASE \"${svc}\" OWNER \"${owner_role}\";"
+            psql_super -d postgres -c "REVOKE CONNECT ON DATABASE \"${svc}\" FROM PUBLIC;"
+            psql_super -d postgres -c "GRANT CONNECT ON DATABASE \"${svc}\" TO \"${app_role}\";"
+            psql_super -d "$svc" -c "ALTER DEFAULT PRIVILEGES FOR ROLE \"${owner_role}\" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO \"${app_role}\";"
+
+            OWNER_DSN="postgres://${owner_role}:${owner_role}@localhost:5432/${svc}?sslmode=disable"
+
+            current_step="migrate_up"
+            echo "[$svc] migrate up as $owner_role -> localhost:5432/$svc"
+            migrate -path "db/${svc}/migrations" -database "$OWNER_DSN" up
+            assert_migration_state "$svc" "$owner_role" "$want_ver"
+
+            want_down=$((want_ver - 1))
+            current_step="migrate_down_1"
+            echo "[$svc] migrate down 1 as $owner_role (expected=$want_down)"
+            printf 'y\n' | migrate -path "db/${svc}/migrations" -database "$OWNER_DSN" down 1
+            assert_migration_state "$svc" "$owner_role" "$want_down"
+
+            current_step="migrate_reup"
+            echo "[$svc] migrate up (re-apply) as $owner_role (expected=$want_ver)"
+            migrate -path "db/${svc}/migrations" -database "$OWNER_DSN" up
+            assert_migration_state "$svc" "$owner_role" "$want_ver"
+
+            current_step="verify_ownership_objects_and_least_privilege"
+            db_owner=$(psql_super -d postgres -tAc "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='${svc}';")
+            [ "$db_owner" = "$owner_role" ] || { echo "ERROR: $svc database owner=$db_owner want=$owner_role" >&2; exit 1; }
+
+            bad_tbl_owners=$(psql_super -d "$svc" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tableowner <> '${owner_role}';")
+            [ "$bad_tbl_owners" = "0" ] || { echo "ERROR: $svc has $bad_tbl_owners tables not owned by $owner_role" >&2; exit 1; }
+
+            for tbl in $want_tables; do
+              exists=$(PGPASSWORD="$owner_role" psql -h localhost -p 5432 -U "$owner_role" -d "$svc" -v ON_ERROR_STOP=1 -tAc \
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='${tbl}';")
+              [ "$exists" = "1" ] || { echo "ERROR: $svc missing expected table $tbl" >&2; exit 1; }
+            done
+
+            first_tbl=$(echo "$want_tables" | awk '{print $1}')
+            PGPASSWORD="$app_role" psql -h localhost -p 5432 -U "$app_role" -d "$svc" -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM ${first_tbl};" >/dev/null
+            if PGPASSWORD="$app_role" psql -h localhost -p 5432 -U "$app_role" -d "$svc" -v ON_ERROR_STOP=1 -c "CREATE TABLE _ci_priv_probe(id int);" 2>/dev/null; then
+              echo "ERROR: $app_role unexpectedly allowed to execute DDL in $svc" >&2
+              exit 1
+            fi
+            echo "[PASS] $svc: version=$want_ver dirty=false owner=$owner_role app=$app_role"
+          done
+
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
       - run: make test
 
-  # GitHub's Ubuntu runners have Docker, so testcontainers works as it does here.
-  integration:
+  integration-tests:
+    name: Integration tests (Testcontainers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make test-integration
+
+  race-tests:
+    name: Race detector and repeated concurrency tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make test-race
+      - run: go test -race -count=50 ./internal/routing
+      - run: go test -race -count=10 ./internal/dispute
+      - run: go test -race -count=10 ./internal/intelligence
+
+  deployment-validation:
+    name: Helm, Compose, Prometheus rules, and binary builds
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod # the version in go.mod, nothing else
-      - run: make test-race
+          go-version-file: go.mod
+      - name: Build all service and operational entrypoints
+        run: go build ./cmd/...
+      - name: Validate Docker Compose configuration
+        run: docker compose config -q
+      - name: Validate Prometheus config and all alert rule files
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/deploy/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.15.1 check config /etc/prometheus/prometheus.yml
+      - name: Validate Helm chart lint and template rendering
+        run: |
+          helm lint deploy/helm/payments --set image.tag=ci
+          helm template payments deploy/helm/payments --set image.tag=ci > /dev/null
+          if [ -f deploy/helm/payments/values-kind.yaml ]; then
+            helm template payments deploy/helm/payments -f deploy/helm/payments/values-kind.yaml --set image.tag=ci > /dev/null
+          fi
 
-  # One image per service, in parallel. Layers are cached in GitHub's cache, so
-  # an unchanged go.mod skips the download. Pull requests only build; main
-  # pushes to GitHub's registry, which is why this job, alone, may write packages.
   images:
-    needs: [lint, test, integration]
+    name: Build and publish container images
+    needs:
+      - format-and-lint
+      - security-scan
+      - proto-contracts
+      - migrations-and-sqlc
+      - unit-tests
+      - integration-tests
+      - race-tests
+      - deployment-validation
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     permissions:
@@ -80,6 +315,97 @@ jobs:
       matrix:
         service: [wallet, auth, transfer, notification, gateway, webhook]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Normalize GHCR image namespace
+        id: image
+        shell: bash
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+
+          REPOSITORY_LOWER="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$REPOSITORY_LOWER" ]]; then
+            echo "GITHUB_REPOSITORY must not be empty" >&2
+            exit 1
+          fi
+
+          if [[ ! "$SERVICE" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+            echo "Invalid service name: $SERVICE" >&2
+            exit 1
+          fi
+
+          IMAGE="ghcr.io/${REPOSITORY_LOWER}/${SERVICE}"
+
+          if [[ "$IMAGE" != "$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')" ]]; then
+            echo "Image repository is not lowercase: $IMAGE" >&2
+            exit 1
+          fi
+
+          {
+            echo "repository=$REPOSITORY_LOWER"
+            echo "image=$IMAGE"
+            echo "tag=$IMAGE_TAG"
+            echo "ref=${IMAGE}:${IMAGE_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Normalized image: $IMAGE"
+
+      - name: Validate GHCR image reference
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          REPO_LOWER: ${{ steps.image.outputs.repository }}
+        run: |
+          set -Eeuo pipefail
+
+          EXPECTED_NAMESPACE="ghcr.io/${REPO_LOWER}"
+          if [[ "$GITHUB_REPOSITORY" == "Architag1503/Payments" && "$EXPECTED_NAMESPACE" != "ghcr.io/architag1503/payments" ]]; then
+            echo "Unexpected GHCR namespace for Architag1503/Payments: $EXPECTED_NAMESPACE" >&2
+            exit 1
+          fi
+
+          if [[ -z "$IMAGE" || -z "$SERVICE" || -z "$IMAGE_TAG" || -z "$IMAGE_REF" ]]; then
+            echo "Empty image reference field detected" >&2
+            exit 1
+          fi
+
+          if [[ "$IMAGE" != "$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')" ]]; then
+            echo "Image repository contains uppercase characters: $IMAGE" >&2
+            exit 1
+          fi
+
+          if [[ ! "$SERVICE" =~ ^(wallet|auth|transfer|notification|gateway|webhook)$ ]]; then
+            echo "Unexpected matrix service: $SERVICE" >&2
+            exit 1
+          fi
+
+          if [[ "$IMAGE" != "${EXPECTED_NAMESPACE}/${SERVICE}" ]]; then
+            echo "Image path '$IMAGE' does not match expected '${EXPECTED_NAMESPACE}/${SERVICE}'" >&2
+            exit 1
+          fi
+
+          if [[ ! "$IMAGE" =~ ^ghcr\.io/[a-z0-9]+([._-][a-z0-9]+)*/[a-z0-9]+([._-][a-z0-9]+)*/[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+            echo "Malformed GHCR image repository path: $IMAGE" >&2
+            exit 1
+          fi
+
+          if [[ ! "$IMAGE_TAG" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]]; then
+            echo "Invalid image tag: $IMAGE_TAG" >&2
+            exit 1
+          fi
+
+          if [[ "$IMAGE_REF" != "${IMAGE}:${IMAGE_TAG}" ]]; then
+            echo "Image reference mismatch: $IMAGE_REF != ${IMAGE}:${IMAGE_TAG}" >&2
+            exit 1
+          fi
+
+          echo "Validated image reference: $IMAGE_REF"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - if: github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -87,34 +413,56 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: Build and publish container image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: .
           build-args: |
             SERVICE=${{ matrix.service }}
             VERSION=${{ github.sha }}
-          tags: ghcr.io/${{ github.repository }}/${{ matrix.service }}:${{ github.sha }}
+          tags: ${{ steps.image.outputs.ref }}
           push: ${{ github.ref == 'refs/heads/main' }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-  # The whole system from its images, like the final demo, and episode 15's
-  # load test against it: a change that makes transfers slow fails here.
-  loadtest:
-    needs: [test]
+  loadtest-transfers:
+    name: k6 Transfer Load Test
+    needs: [unit-tests, integration-tests, security-scan]
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: go.mod # the version in go.mod, nothing else
-      # Throwaway keys and certificates, readable by the containers' user: on
-      # Linux, that's not us.
+          go-version-file: go.mod
       - run: make keys certs && chmod -R a+rX secrets
       - run: docker compose --profile app up -d --build --wait
         env:
-          GATEWAY_IP_LIMIT: 1000 # k6 signs up fifty users, from one address
-          TRANSFER_RISK_MAX_COUNT: 1000 # and each sends far more than five transfers
+          GATEWAY_IP_LIMIT: 1000
+          GATEWAY_USER_LIMIT: 1000
+          TRANSFER_RISK_MAX_COUNT: 1000
       - run: make loadtest
+      - if: failure()
+        run: docker compose --profile app logs
+
+  loadtest-intelligence:
+    name: k6 Financial Intelligence Load Test
+    needs: [unit-tests, integration-tests, security-scan]
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: make keys certs && chmod -R a+rX secrets
+      - run: docker compose --profile app up -d --build --wait
+        env:
+          GATEWAY_IP_LIMIT: 1000
+          GATEWAY_USER_LIMIT: 1000
+          TRANSFER_RISK_MAX_COUNT: 1000
+      - run: make loadtest-intelligence
       - if: failure()
         run: docker compose --profile app logs

@@ -32,7 +32,7 @@ func newProxy(target *url.URL) *httputil.ReverseProxy {
 			MaxIdleConns:          100,
 			MaxIdleConnsPerHost:   100,
 			IdleConnTimeout:       90 * time.Second,
-			ResponseHeaderTimeout: 10 * time.Second,
+			ResponseHeaderTimeout: time.Minute,
 		}),
 		// Our RequestID middleware already set it: don't send it twice.
 		ModifyResponse: func(resp *http.Response) error {

@@ -95,6 +95,8 @@ services:
       - ./deploy/prometheus/alerts-billing.yml:/etc/prometheus/alerts-billing.yml:ro
       - ./deploy/prometheus/alerts-escrow.yml:/etc/prometheus/alerts-escrow.yml:ro
       - ./deploy/prometheus/alerts-approval.yml:/etc/prometheus/alerts-approval.yml:ro
+      - ./deploy/prometheus/alerts-dispute.yml:/etc/prometheus/alerts-dispute.yml:ro
+      - ./deploy/prometheus/alerts-intelligence.yml:/etc/prometheus/alerts-intelligence.yml:ro
     ports:
       - "9090:9090"
     # Our services run on the host, outside Docker. Docker Desktop knows
@@ -147,6 +149,7 @@ services:
       WALLET_DISPUTE_WORKER_EVERY: 10s
       WALLET_DISPUTE_LEASE_TTL: 30s
       DISPUTE_HIGH_VALUE_THRESHOLD_MINOR: "10000000"
+      WALLET_INTELLIGENCE_WORKER_EVERY: 1m
     secrets: [auth_public_key, wallet_tls]
     ports: ["8081:8081", "9081:9081", "9091:9091"] # gRPC and internal: mTLS
     depends_on:
@@ -250,6 +253,7 @@ services:
       GATEWAY_REDIS_URL: redis://redis:6379/0
       GATEWAY_AUTH_PUBLIC_KEY_FILE: /run/secrets/auth_public_key
       GATEWAY_IP_LIMIT: ${GATEWAY_IP_LIMIT:-20}
+      GATEWAY_USER_LIMIT: ${GATEWAY_USER_LIMIT:-120}
       GATEWAY_TLS_DIR: /run/secrets/gateway_tls
     secrets: [auth_public_key, gateway_tls]
     ports: ["8080:8080", "9080:9080", "9088:9088"] # 9088: internal, mTLS

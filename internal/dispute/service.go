@@ -138,7 +138,7 @@ func (s *Service) nowUTC() time.Time {
 }
 
 func (s *Service) SetEscrowHook(h EscrowRestrictionHook) { s.escrowHook = h }
-func (s *Service) SetRefundHook(h CheckoutRefundHook)     { s.refundHook = h }
+func (s *Service) SetRefundHook(h CheckoutRefundHook)    { s.refundHook = h }
 
 // SetApprovalService integrates Milestone 7 maker-checker policy gates & execution adapters
 // for sensitive dispute actions (evidence submission, withdrawal, financial adjustment, discretionary refund).

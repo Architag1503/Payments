@@ -342,6 +342,35 @@ func compose(evt events.Event) (Message, bool, error) {
 			m.Subject = fmt.Sprintf("Dispute requires reconciliation: %s", dp.DisputeID)
 			m.Body = fmt.Sprintf("Dispute %s (%s) flagged for operational reconciliation (%s).", dp.DisputeID, money(dp.Amount, dp.Currency), dp.Reason)
 		}
+	case walletevents.BudgetThresholdReached:
+		var bt walletevents.BudgetThresholdEvent
+		if err := json.Unmarshal(evt.Data, &bt); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		target := bt.OwnerUserID
+		if target == uuid.Nil {
+			target = bt.TenantID
+		}
+		m.UserID = target
+		if bt.ThresholdPct > 100 {
+			m.Subject = fmt.Sprintf("Budget exceeded: %s", bt.BudgetName)
+			m.Body = fmt.Sprintf("Your budget %q (%s) reached %s spent against limit %s.", bt.BudgetName, bt.Currency, money(bt.SpentMinor, bt.Currency), money(bt.LimitAmountMinor, bt.Currency))
+		} else {
+			m.Subject = fmt.Sprintf("Budget alert (%d%%): %s", bt.ThresholdPct, bt.BudgetName)
+			m.Body = fmt.Sprintf("Your budget %q reached %d%% (%s of %s).", bt.BudgetName, bt.ThresholdPct, money(bt.SpentMinor, bt.Currency), money(bt.LimitAmountMinor, bt.Currency))
+		}
+	case walletevents.SavingsGoalCompleted:
+		var sg walletevents.SavingsGoalEvent
+		if err := json.Unmarshal(evt.Data, &sg); err != nil {
+			return m, false, Permanent(fmt.Errorf("decode %s: %w", evt.Type, err))
+		}
+		target := sg.OwnerUserID
+		if target == uuid.Nil {
+			target = sg.TenantID
+		}
+		m.UserID = target
+		m.Subject = fmt.Sprintf("Savings goal completed: %s", sg.Name)
+		m.Body = fmt.Sprintf("Congratulations! Savings goal %q reached %s against target %s.", sg.Name, money(sg.CurrentAmountMinor, sg.Currency), money(sg.TargetAmountMinor, sg.Currency))
 	default:
 		return m, false, nil
 	}

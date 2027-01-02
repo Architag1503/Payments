@@ -33,6 +33,10 @@ const (
 	PaymentCancelled      = "wallet.payment.cancelled.v1"
 	PaymentRetryScheduled = "wallet.payment.retry_scheduled.v1"
 	PaymentRecovered      = "wallet.payment.recovered.v1"
+	PaymentRefunded       = "wallet.payment.refunded.v1"
+
+	BudgetThresholdReached = "wallet.budget.threshold_reached.v1"
+	SavingsGoalCompleted   = "wallet.savings_goal.completed.v1"
 
 	SubscriptionCreated     = "wallet.subscription.created.v1"
 	SubscriptionActivated   = "wallet.subscription.activated.v1"
@@ -56,18 +60,18 @@ const (
 	BillingCycleCreated   = "wallet.billing_cycle.created.v1"
 	BillingCycleCompleted = "wallet.billing_cycle.completed.v1"
 
-	EscrowCreated            = "wallet.escrow.created.v1"
-	EscrowFunded             = "wallet.escrow.funded.v1"
-	EscrowHeld               = "wallet.escrow.held.v1"
-	EscrowPartiallyReleased  = "wallet.escrow.partially_released.v1"
-	EscrowReleased           = "wallet.escrow.released.v1"
-	EscrowRefundInitiated    = "wallet.escrow.refund_initiated.v1"
-	EscrowPartiallyRefunded  = "wallet.escrow.partially_refunded.v1"
-	EscrowRefunded           = "wallet.escrow.refunded.v1"
-	EscrowDisputed           = "wallet.escrow.disputed.v1"
-	EscrowDisputeResolved    = "wallet.escrow.dispute_resolved.v1"
-	EscrowCancelled          = "wallet.escrow.cancelled.v1"
-	EscrowExpired            = "wallet.escrow.expired.v1"
+	EscrowCreated           = "wallet.escrow.created.v1"
+	EscrowFunded            = "wallet.escrow.funded.v1"
+	EscrowHeld              = "wallet.escrow.held.v1"
+	EscrowPartiallyReleased = "wallet.escrow.partially_released.v1"
+	EscrowReleased          = "wallet.escrow.released.v1"
+	EscrowRefundInitiated   = "wallet.escrow.refund_initiated.v1"
+	EscrowPartiallyRefunded = "wallet.escrow.partially_refunded.v1"
+	EscrowRefunded          = "wallet.escrow.refunded.v1"
+	EscrowDisputed          = "wallet.escrow.disputed.v1"
+	EscrowDisputeResolved   = "wallet.escrow.dispute_resolved.v1"
+	EscrowCancelled         = "wallet.escrow.cancelled.v1"
+	EscrowExpired           = "wallet.escrow.expired.v1"
 
 	SplitAllocated = "wallet.split.allocated.v1"
 
@@ -90,25 +94,25 @@ const (
 	ApprovalExecutionSucceeded = "wallet.approval.execution_succeeded.v1"
 	ApprovalExecutionFailed    = "wallet.approval.execution_failed.v1"
 
-	DisputeCreated                   = "wallet.dispute.created.v1"
-	DisputeAssigned                  = "wallet.dispute.assigned.v1"
-	DisputeStatusChanged             = "wallet.dispute.status_changed.v1"
-	DisputeEvidenceRequested         = "wallet.dispute.evidence_requested.v1"
-	DisputeEvidenceUploaded          = "wallet.dispute.evidence_uploaded.v1"
-	DisputeEvidenceReviewed          = "wallet.dispute.evidence_reviewed.v1"
-	DisputeEvidenceSubmitted         = "wallet.dispute.evidence_submitted.v1"
-	DisputeDeadlineApproaching       = "wallet.dispute.deadline_approaching.v1"
-	DisputeDeadlineEscalated         = "wallet.dispute.deadline_escalated.v1"
-	DisputeDeadlineExpired           = "wallet.dispute.deadline_expired.v1"
-	DisputeAdditionalInfoRequested   = "wallet.dispute.additional_info_requested.v1"
-	DisputeWon                       = "wallet.dispute.won.v1"
-	DisputeLost                      = "wallet.dispute.lost.v1"
-	DisputePartiallyWon              = "wallet.dispute.partially_won.v1"
-	DisputeWithdrawn                 = "wallet.dispute.withdrawn.v1"
-	DisputeClosed                    = "wallet.dispute.closed.v1"
-	DisputeAdjustmentPending         = "wallet.dispute.adjustment_pending.v1"
-	DisputeAdjustmentCompleted       = "wallet.dispute.adjustment_completed.v1"
-	DisputeReconciliationRequired    = "wallet.dispute.reconciliation_required.v1"
+	DisputeCreated                 = "wallet.dispute.created.v1"
+	DisputeAssigned                = "wallet.dispute.assigned.v1"
+	DisputeStatusChanged           = "wallet.dispute.status_changed.v1"
+	DisputeEvidenceRequested       = "wallet.dispute.evidence_requested.v1"
+	DisputeEvidenceUploaded        = "wallet.dispute.evidence_uploaded.v1"
+	DisputeEvidenceReviewed        = "wallet.dispute.evidence_reviewed.v1"
+	DisputeEvidenceSubmitted       = "wallet.dispute.evidence_submitted.v1"
+	DisputeDeadlineApproaching     = "wallet.dispute.deadline_approaching.v1"
+	DisputeDeadlineEscalated       = "wallet.dispute.deadline_escalated.v1"
+	DisputeDeadlineExpired         = "wallet.dispute.deadline_expired.v1"
+	DisputeAdditionalInfoRequested = "wallet.dispute.additional_info_requested.v1"
+	DisputeWon                     = "wallet.dispute.won.v1"
+	DisputeLost                    = "wallet.dispute.lost.v1"
+	DisputePartiallyWon            = "wallet.dispute.partially_won.v1"
+	DisputeWithdrawn               = "wallet.dispute.withdrawn.v1"
+	DisputeClosed                  = "wallet.dispute.closed.v1"
+	DisputeAdjustmentPending       = "wallet.dispute.adjustment_pending.v1"
+	DisputeAdjustmentCompleted     = "wallet.dispute.adjustment_completed.v1"
+	DisputeReconciliationRequired  = "wallet.dispute.reconciliation_required.v1"
 )
 
 // Subject is the subject events of type t are published on, like
@@ -225,18 +229,18 @@ type SubscriptionEvent struct {
 
 // InvoiceEvent is emitted on invoice lifecycle transitions.
 type InvoiceEvent struct {
-	InvoiceID      uuid.UUID  `json:"invoice_id"`
-	InvoiceNumber  string     `json:"invoice_number"`
-	SubscriptionID uuid.UUID  `json:"subscription_id"`
-	BillingCycleID uuid.UUID  `json:"billing_cycle_id"`
-	MerchantID     uuid.UUID  `json:"merchant_id"`
-	CustomerID     uuid.UUID  `json:"customer_id"`
-	Status         string     `json:"status"`
-	TotalMinor     int64      `json:"total_minor"`
-	AmountDueMinor int64      `json:"amount_due_minor"`
-	Currency       string     `json:"currency"`
-	FailureCode    string     `json:"failure_code,omitempty"`
-	FailureReason  string     `json:"failure_reason,omitempty"`
+	InvoiceID      uuid.UUID `json:"invoice_id"`
+	InvoiceNumber  string    `json:"invoice_number"`
+	SubscriptionID uuid.UUID `json:"subscription_id"`
+	BillingCycleID uuid.UUID `json:"billing_cycle_id"`
+	MerchantID     uuid.UUID `json:"merchant_id"`
+	CustomerID     uuid.UUID `json:"customer_id"`
+	Status         string    `json:"status"`
+	TotalMinor     int64     `json:"total_minor"`
+	AmountDueMinor int64     `json:"amount_due_minor"`
+	Currency       string    `json:"currency"`
+	FailureCode    string    `json:"failure_code,omitempty"`
+	FailureReason  string    `json:"failure_reason,omitempty"`
 }
 
 // BillingCycleEvent is emitted when canonical billing cycles are created or finalized.
@@ -298,21 +302,21 @@ type PayoutEvent struct {
 
 // ApprovalEvent is emitted on approval workflow, escalation, expiry, and execution transitions.
 type ApprovalEvent struct {
-	ApprovalRequestID uuid.UUID  `json:"approval_request_id"`
-	MerchantID        uuid.UUID  `json:"merchant_id"`
-	InitiatedBy       uuid.UUID  `json:"initiated_by"`
-	ActorID           *uuid.UUID `json:"actor_id,omitempty"`
+	ApprovalRequestID uuid.UUID   `json:"approval_request_id"`
+	MerchantID        uuid.UUID   `json:"merchant_id"`
+	InitiatedBy       uuid.UUID   `json:"initiated_by"`
+	ActorID           *uuid.UUID  `json:"actor_id,omitempty"`
 	AssigneeIDs       []uuid.UUID `json:"assignee_ids,omitempty"`
-	OperationType     string     `json:"operation_type"`
-	TargetID          uuid.UUID  `json:"target_id"`
-	AmountMinor       int64      `json:"amount_minor"`
-	Currency          string     `json:"currency"`
-	StageOrder        int32      `json:"stage_order,omitempty"`
-	StageName         string     `json:"stage_name,omitempty"`
-	Status            string     `json:"status"`
-	Reason            string     `json:"reason,omitempty"`
-	ExecutionRef      string     `json:"execution_ref,omitempty"`
-	CorrelationID     string     `json:"correlation_id,omitempty"`
+	OperationType     string      `json:"operation_type"`
+	TargetID          uuid.UUID   `json:"target_id"`
+	AmountMinor       int64       `json:"amount_minor"`
+	Currency          string      `json:"currency"`
+	StageOrder        int32       `json:"stage_order,omitempty"`
+	StageName         string      `json:"stage_name,omitempty"`
+	Status            string      `json:"status"`
+	Reason            string      `json:"reason,omitempty"`
+	ExecutionRef      string      `json:"execution_ref,omitempty"`
+	CorrelationID     string      `json:"correlation_id,omitempty"`
 }
 
 // DisputeEvent is emitted on dispute lifecycle, evidence, deadline, submission, and financial adjustment events.
@@ -336,4 +340,50 @@ type DisputeEvent struct {
 	AdjustmentType     string     `json:"adjustment_type,omitempty"`
 	Reason             string     `json:"reason,omitempty"`
 	CorrelationID      string     `json:"correlation_id,omitempty"`
+}
+
+// PaymentRefundEvent is emitted when a checkout payment refund settles.
+type PaymentRefundEvent struct {
+	RefundID          uuid.UUID  `json:"refund_id"`
+	PaymentID         uuid.UUID  `json:"payment_id"`
+	MerchantID        uuid.UUID  `json:"merchant_id"`
+	CustomerID        *uuid.UUID `json:"customer_id,omitempty"`
+	DestinationType   string     `json:"destination_type"`
+	Amount            int64      `json:"amount"`
+	Currency          string     `json:"currency"`
+	ProviderCode      string     `json:"provider_code"`
+	ProviderRefundRef string     `json:"provider_refund_ref,omitempty"`
+	Status            string     `json:"status"`
+	Reason            string     `json:"reason,omitempty"`
+}
+
+// BudgetThresholdEvent is emitted asynchronously via outbox when a budget crosses
+// a configured utilization alert threshold or exceeds 100%.
+type BudgetThresholdEvent struct {
+	AlertID          uuid.UUID  `json:"alert_id"`
+	BudgetID         uuid.UUID  `json:"budget_id"`
+	BudgetPeriodID   uuid.UUID  `json:"budget_period_id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	OwnerUserID      uuid.UUID  `json:"owner_user_id"`
+	BudgetName       string     `json:"budget_name"`
+	CategoryID       *uuid.UUID `json:"category_id,omitempty"`
+	ThresholdPct     int        `json:"threshold_pct"`
+	UtilizationBps   int64      `json:"utilization_bps"`
+	SpentMinor       int64      `json:"spent_minor"`
+	LimitAmountMinor int64      `json:"limit_amount_minor"`
+	Currency         string     `json:"currency"`
+	PeriodStart      time.Time  `json:"period_start"`
+	PeriodEnd        time.Time  `json:"period_end"`
+}
+
+// SavingsGoalEvent is emitted when a savings goal reaches completion.
+type SavingsGoalEvent struct {
+	GoalID             uuid.UUID `json:"goal_id"`
+	TenantID           uuid.UUID `json:"tenant_id"`
+	OwnerUserID        uuid.UUID `json:"owner_user_id"`
+	Name               string    `json:"name"`
+	TargetAmountMinor  int64     `json:"target_amount_minor"`
+	CurrentAmountMinor int64     `json:"current_amount_minor"`
+	Currency           string    `json:"currency"`
+	Status             string    `json:"status"`
 }

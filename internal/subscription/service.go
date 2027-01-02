@@ -367,10 +367,10 @@ type CreateSubscriptionInput struct {
 
 // CreateSubscriptionDetail bundles subscription state and initial invoice/payment when created.
 type CreateSubscriptionDetail struct {
-	Subscription Subscription  `json:"subscription"`
-	Invoice      *Invoice      `json:"invoice,omitempty"`
+	Subscription Subscription      `json:"subscription"`
+	Invoice      *Invoice          `json:"invoice,omitempty"`
 	Payment      *checkout.Payment `json:"payment,omitempty"`
-	Cycle        *BillingCycle `json:"billing_cycle,omitempty"`
+	Cycle        *BillingCycle     `json:"billing_cycle,omitempty"`
 }
 
 // CreateSubscription validates authorization, plan pricing, and idempotency, creates

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -70,11 +69,6 @@ const (
 	scopeFinancialAction authScope = "financial_action"
 )
 
-var (
-	reRawPAN       = regexp.MustCompile(`\b\d{12,19}\b`)
-	reSensitiveKey = regexp.MustCompile(`(?i)\b(cvv|cvc|card_number|pan|pin|secret_key|private_key|account_number|iban|routing_number|swift_bic|sort_code|ifsc|sk_live|sk_test|rk_live|rk_test|rzp_live|whsec)(?:[=:\s_\-]|\b)`)
-)
-
 // ValidateNoSensitiveCardData rejects raw card numbers, CVVs, banking credentials,
 // and secrets from descriptions, notes, or evidence metadata.
 func ValidateNoSensitiveCardData(fields ...string) error {
@@ -82,7 +76,7 @@ func ValidateNoSensitiveCardData(fields ...string) error {
 		if strings.TrimSpace(f) == "" {
 			continue
 		}
-		if reRawPAN.MatchString(f) || reSensitiveKey.MatchString(f) {
+		if approval.ContainsSensitiveCredentials(f) {
 			metricSecurityEventsTotal.WithLabelValues("raw_credentials_rejected").Inc()
 			return ErrCredentialsRejected
 		}

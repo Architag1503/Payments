@@ -277,9 +277,9 @@ func (s *Service) ResolveReconciliationRecord(ctx context.Context, actor Actor, 
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{
-			Actor:  actor.UserID.String(),
-			Action: "dispute.reconciliation.resolve",
-			Target: upd.ID.String(),
+			Actor:   actor.UserID.String(),
+			Action:  "dispute.reconciliation.resolve",
+			Target:  upd.ID.String(),
 			Details: map[string]any{"status": st, "notes": req.ResolutionNotes, "mismatch_type": upd.MismatchType},
 		})
 	})
@@ -424,7 +424,13 @@ func mapReconRecordView(r walletdb.DisputeReconciliationRecord) ReconciliationRe
 		Status:             r.Status,
 		ResolutionNotes:    r.ResolutionNotes,
 		ResolvedBy:         r.ResolvedBy,
-		ResolvedAt:         func() *time.Time { if r.ResolvedAt.Valid { t := r.ResolvedAt.Time; return &t }; return nil }(),
-		CreatedAt:          r.CreatedAt,
+		ResolvedAt: func() *time.Time {
+			if r.ResolvedAt.Valid {
+				t := r.ResolvedAt.Time
+				return &t
+			}
+			return nil
+		}(),
+		CreatedAt: r.CreatedAt,
 	}
 }

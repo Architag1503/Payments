@@ -5,7 +5,7 @@
 - **In-cluster Infra (`infra.yaml`)**: `postgres` & `nats` StatefulSets (PVCs via `local-path`), `redis` & `mailpit` Deployments, plus `NetworkPolicy/infra` restricting Postgres/Redis/NATS ingress solely to pods labeled `app.kubernetes.io/part-of: payments`.
 
 ## Helm Chart (`deploy/helm/payments`)
-One DRY chart drives all 6 services via `.Values.services`:
+One DRY chart drives all 6 services via `.Values.services` (for GHCR images published on `main`, pass `--set image.repository=ghcr.io/architag1503/payments --set image.tag=<git-sha>` to pull `ghcr.io/architag1503/payments/<service>:<git-sha>`):
 - `templates/configmap.yaml`: Per-service ConfigMap (`APP_ENV`, `LOG_FORMAT`, `*_DRAIN_DELAY`, service URLs) checksummed into pod annotations (`checksum/env`) to trigger rollouts on config edits.
 - `templates/migrate-job.yaml` *(added in `57c0c8c`)*: Single-pod `helm.sh/hook: pre-install,pre-upgrade` Jobs running `-migrate` as `*_owner` before Deployments start.
   - **Why**: Running `-migrate` inside multi-replica `Deployment` `initContainers` caused an AB-BA PostgreSQL deadlock between `pg_advisory_lock` (Replica 2) and `CREATE INDEX CONCURRENTLY` (`000010_entries_by_time`, Replica 1). Moving migrations to pre-upgrade Jobs prevents concurrent migration races and keeps HPA pod startup fast.

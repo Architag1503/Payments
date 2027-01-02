@@ -183,18 +183,18 @@ func (e *Engine) Evaluate(_ context.Context, in EvaluationInput) (Decision, erro
 	for _, c := range sortedCandidates {
 		code := strings.ToLower(strings.TrimSpace(c.Capabilities.ProviderCode))
 		snapshotMap[code] = map[string]any{
-			"circuit_state":        c.Circuit.State,
-			"failure_count":        c.Circuit.FailureCount,
-			"total_attempts":       c.Metrics.TotalAttempts,
-			"succeeded_attempts":   c.Metrics.SucceededAttempts,
-			"failed_attempts":      c.Metrics.FailedAttempts,
-			"declined_attempts":    c.Metrics.DeclinedAttempts,
-			"timeout_attempts":     c.Metrics.TimeoutAttempts,
-			"unknown_outcomes":     c.Metrics.UnknownOutcomes,
-			"p50_latency_ms":       c.Metrics.P50LatencyMs,
-			"p95_latency_ms":       c.Metrics.P95LatencyMs,
-			"current_rpm":          c.Metrics.CurrentRPM,
-			"capacity_per_minute":  c.Capabilities.CapacityPerMinute,
+			"circuit_state":       c.Circuit.State,
+			"failure_count":       c.Circuit.FailureCount,
+			"total_attempts":      c.Metrics.TotalAttempts,
+			"succeeded_attempts":  c.Metrics.SucceededAttempts,
+			"failed_attempts":     c.Metrics.FailedAttempts,
+			"declined_attempts":   c.Metrics.DeclinedAttempts,
+			"timeout_attempts":    c.Metrics.TimeoutAttempts,
+			"unknown_outcomes":    c.Metrics.UnknownOutcomes,
+			"p50_latency_ms":      c.Metrics.P50LatencyMs,
+			"p95_latency_ms":      c.Metrics.P95LatencyMs,
+			"current_rpm":         c.Metrics.CurrentRPM,
+			"capacity_per_minute": c.Capabilities.CapacityPerMinute,
 		}
 
 		if len(req.AllowedProviders) > 0 && !inSliceFold(req.AllowedProviders, code) {

@@ -35,7 +35,7 @@ groups:
           severity: critical
         annotations:
           summary: "Escrow double-entry ledger invariant violation"
-          description: "Immediate manual financial audit required: ledger invariant check {{ $labels.check }} failed."
+          description: "Immediate manual financial audit required: ledger invariant violation on operation {{ $labels.operation }}."
 
       - alert: StuckEscrowWorkflows
         expr: max(paynest_escrow_oldest_open_age_seconds) > 604800

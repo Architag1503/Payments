@@ -1,0 +1,103 @@
+### Milestone 9 Financial Intelligence HTTP Requests (VS Code REST Client / curl)
+@baseUrl = http://localhost:8080
+@token = REPLACE_WITH_JWT
+
+### 1. Analytics Overview (INR & Multi-Currency Isolated)
+GET {{baseUrl}}/v1/analytics/overview?period=current_month&tz=Asia/Kolkata
+Authorization: Bearer {{token}}
+
+### 2. Analytics Overview Converted to USD using Historical FX Snapshots
+GET {{baseUrl}}/v1/analytics/overview?period=current_month&reporting_currency=USD
+Authorization: Bearer {{token}}
+
+### 3. Cash Flow & Weekly Trends
+GET {{baseUrl}}/v1/analytics/cash-flow?period=current_month&granularity=weekly&tz=Asia/Kolkata
+Authorization: Bearer {{token}}
+
+### 4. Period Comparison (Current Month vs Previous Month & Historical Avg)
+GET {{baseUrl}}/v1/analytics/comparison?period=current_month
+Authorization: Bearer {{token}}
+
+### 5. Export Formula-Safe CSV Report
+GET {{baseUrl}}/v1/analytics/export?period=current_month&format=csv
+Authorization: Bearer {{token}}
+
+### 6. Create Custom Category
+POST {{baseUrl}}/v1/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Cloud Infrastructure",
+  "category_type": "expense",
+  "icon": "server",
+  "description": "Production cloud hosting and storage"
+}
+
+### 7. Create Deterministic Categorization Rule
+POST {{baseUrl}}/v1/categorization/rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Checkout Grocery Rule",
+  "category_id": "00000000-0000-7000-9000-000000000003",
+  "priority": 10,
+  "match_source_type": "payment",
+  "match_description_contains": "supermarket"
+}
+
+### 8. Create Monthly Budget (INR 20,000 limit = 2,000,000 minor units)
+POST {{baseUrl}}/v1/budgets
+Authorization: Bearer {{token}}
+Idempotency-Key: budget-inr-groceries-001
+Content-Type: application/json
+
+{
+  "name": "Monthly Groceries Budget",
+  "category_id": "00000000-0000-7000-9000-000000000003",
+  "currency": "INR",
+  "limit_amount_minor": 2000000,
+  "period_type": "monthly",
+  "timezone": "Asia/Kolkata",
+  "alert_thresholds_pct": [50, 75, 90, 100]
+}
+
+### 9. Check Budget Progress
+GET {{baseUrl}}/v1/budgets/REPLACE_BUDGET_ID/progress
+Authorization: Bearer {{token}}
+
+### 10. Create Savings Goal (Tracking Only)
+POST {{baseUrl}}/v1/savings-goals
+Authorization: Bearer {{token}}
+Idempotency-Key: goal-emergency-001
+Content-Type: application/json
+
+{
+  "name": "Emergency Fund",
+  "target_amount_minor": 10000000,
+  "currency": "INR",
+  "funding_mode": "tracking_only"
+}
+
+### 11. Contribute to Savings Goal (Idempotent)
+POST {{baseUrl}}/v1/savings-goals/REPLACE_GOAL_ID/contributions
+Authorization: Bearer {{token}}
+Idempotency-Key: contrib-001
+Content-Type: application/json
+
+{
+  "amount_minor": 3500000,
+  "note": "Monthly allocation"
+}
+
+### 12. Admin Backfill (Dry Run) & Reconciliation
+POST {{baseUrl}}/v1/admin/analytics/backfill
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "source_stream": "all",
+  "batch_size": 200,
+  "dry_run": true
+}

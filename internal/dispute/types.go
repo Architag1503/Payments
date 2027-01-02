@@ -42,18 +42,18 @@ var (
 
 // Evidence category constants matching DB constraint.
 const (
-	EvInvoiceReceipt          = "invoice_receipt"
-	EvOrderConfirmation       = "order_confirmation"
-	EvDeliveryConfirmation    = "delivery_confirmation"
-	EvTrackingInfo            = "tracking_info"
-	EvCustomerCommunication   = "customer_communication"
-	EvRefundConfirmation      = "refund_confirmation"
-	EvCancellationConfirm     = "cancellation_confirmation"
-	EvTermsAndConditions      = "terms_and_conditions"
-	EvServiceFulfillment      = "service_fulfillment"
-	EvSubscriptionAuth        = "subscription_authorization"
-	EvTransactionDocument     = "transaction_document"
-	EvOther                   = "other"
+	EvInvoiceReceipt        = "invoice_receipt"
+	EvOrderConfirmation     = "order_confirmation"
+	EvDeliveryConfirmation  = "delivery_confirmation"
+	EvTrackingInfo          = "tracking_info"
+	EvCustomerCommunication = "customer_communication"
+	EvRefundConfirmation    = "refund_confirmation"
+	EvCancellationConfirm   = "cancellation_confirmation"
+	EvTermsAndConditions    = "terms_and_conditions"
+	EvServiceFulfillment    = "service_fulfillment"
+	EvSubscriptionAuth      = "subscription_authorization"
+	EvTransactionDocument   = "transaction_document"
+	EvOther                 = "other"
 )
 
 // ValidEvidenceCategory reports whether c is a valid dispute evidence category.
@@ -136,12 +136,12 @@ type UploadURLResponse struct {
 
 // UploadEvidenceInput uploads validated binary evidence content via private storage.
 type UploadEvidenceInput struct {
-	EvidenceID     *uuid.UUID `json:"evidence_id,omitempty"` // set to upload a new draft version for an existing evidence record
-	Category       string     `json:"category"`
-	Filename       string     `json:"filename"`
-	ContentType    string     `json:"content_type"`
-	ExpectedSHA256 string     `json:"expected_sha256,omitempty"`
-	Data           []byte     `json:"data"`
+	EvidenceID     *uuid.UUID     `json:"evidence_id,omitempty"` // set to upload a new draft version for an existing evidence record
+	Category       string         `json:"category"`
+	Filename       string         `json:"filename"`
+	ContentType    string         `json:"content_type"`
+	ExpectedSHA256 string         `json:"expected_sha256,omitempty"`
+	Data           []byte         `json:"data"`
 	Metadata       map[string]any `json:"metadata,omitempty"`
 }
 
@@ -444,12 +444,12 @@ type ReconciliationRecordView struct {
 
 // ReconciliationReport summarizes an execution of provider-vs-internal dispute reconciliation.
 type ReconciliationReport struct {
-	ProviderCode       string                     `json:"provider_code"`
-	CheckedAt          time.Time                  `json:"checked_at"`
-	ProviderItemsSeen  int                        `json:"provider_items_seen"`
-	ExceptionsCreated  int                        `json:"exceptions_created"`
-	SubmissionLookups  int                        `json:"submission_lookups"`
-	Records            []ReconciliationRecordView `json:"records,omitempty"`
+	ProviderCode      string                     `json:"provider_code"`
+	CheckedAt         time.Time                  `json:"checked_at"`
+	ProviderItemsSeen int                        `json:"provider_items_seen"`
+	ExceptionsCreated int                        `json:"exceptions_created"`
+	SubmissionLookups int                        `json:"submission_lookups"`
+	Records           []ReconciliationRecordView `json:"records,omitempty"`
 }
 
 // OperationalSummary reports aggregated metrics and overdue/unreconciled dispute counts.

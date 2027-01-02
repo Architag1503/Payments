@@ -250,6 +250,7 @@ func (h *Handler) htmlCheckoutPay(w http.ResponseWriter, r *http.Request) {
 		writeHTMLError(w, http.StatusNotFound, "Checkout Session Not Found", "Invalid session.")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		h.renderCheckout(w, r, token, "Invalid form submission.")
 		return
@@ -309,6 +310,7 @@ func (h *Handler) htmlCheckoutPay(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) htmlCheckoutCancel(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("session_token")
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil || !h.svc.CheckCSRF(HashToken(token), r.FormValue("csrf_token")) {
 		writeHTMLError(w, http.StatusForbidden, "Forbidden", "Invalid security token.")
 		return
@@ -353,6 +355,7 @@ func (h *Handler) htmlSandboxComplete(w http.ResponseWriter, r *http.Request) {
 		writeHTMLError(w, http.StatusNotFound, "Sandbox Session Not Found", "Unknown payment reference.")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		writeHTMLError(w, http.StatusBadRequest, "Bad Request", "Malformed form.")
 		return

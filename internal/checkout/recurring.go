@@ -22,23 +22,23 @@ import (
 
 // RecurringChargeInput requests recurring collection for one canonical subscription billing cycle.
 type RecurringChargeInput struct {
-	SubscriptionID    uuid.UUID
-	BillingCycleID    uuid.UUID
-	InvoiceID         uuid.UUID
-	AuthorizationID   uuid.UUID
-	MerchantID        uuid.UUID
-	MerchantWalletID  uuid.UUID
-	CustomerID        uuid.UUID
-	PayerWalletID     *uuid.UUID
-	AmountMinor       int64
-	Currency          string
-	PaymentMethod     string
-	ProviderHint      string // optional bound provider when token belongs strictly to a specific PSP
-	AuthorizationRef  string // non-secret mandate/token reference
-	Region            string
-	Description       string
-	AttemptNumber     int
-	IdempotencyKey    string
+	SubscriptionID       uuid.UUID
+	BillingCycleID       uuid.UUID
+	InvoiceID            uuid.UUID
+	AuthorizationID      uuid.UUID
+	MerchantID           uuid.UUID
+	MerchantWalletID     uuid.UUID
+	CustomerID           uuid.UUID
+	PayerWalletID        *uuid.UUID
+	AmountMinor          int64
+	Currency             string
+	PaymentMethod        string
+	ProviderHint         string // optional bound provider when token belongs strictly to a specific PSP
+	AuthorizationRef     string // non-secret mandate/token reference
+	Region               string
+	Description          string
+	AttemptNumber        int
+	IdempotencyKey       string
 	Scenario             string            // sandbox simulation override
 	ProviderScenarios    map[string]string // per-provider sandbox fault injection
 	ExpectedFencingToken int64             // optional stale-worker lease fencing guard

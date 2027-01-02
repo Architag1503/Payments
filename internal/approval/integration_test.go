@@ -947,3 +947,114 @@ func TestMilestone7Governance_SuspendedMerchant_BeneficiarySelfApproval_And_Dual
 		t.Fatalf("expected EXECUTION_SUCCEEDED after unsuspend, got %s exec=%+v", detBen.Request.Status, detBen.Execution)
 	}
 }
+
+func TestApprovalHTTPHandlersAndMakerCheckerIsolation(t *testing.T) {
+	t.Parallel()
+	env := setupApprovalEnv(t)
+	ctx := t.Context()
+
+	merchantID := uuid.New()
+	makerID := uuid.New()
+	checkerID := uuid.New()
+	outsiderID := uuid.New()
+
+	enrollMember(t, env, env.adminActor(), merchantID, merchantID, approval.RoleMerchantOwner)
+	enrollMember(t, env, env.adminActor(), merchantID, makerID, approval.RoleFinanceMaker)
+	enrollMember(t, env, env.adminActor(), merchantID, checkerID, approval.RoleFinanceChecker)
+
+	makerTok, err := env.signer.Issue(makerID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkerTok, err := env.signer.Issue(checkerID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerTok, err := env.signer.Issue(merchantID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outsiderTok, err := env.signer.Issue(outsiderID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Owner creates and activates an approval policy over HTTP.
+	polRR := env.doHTTP(t, http.MethodPost, "/v1/approval-policies", ownerTok, "", approval.CreatePolicyRequest{
+		MerchantID:     merchantID,
+		Name:           "HTTP Payout Control",
+		OperationType:  string(approval.OpEscrowRelease),
+		Currency:       "INR",
+		MinAmountMinor: 10_000,
+		Priority:       10,
+		StageMode:      "sequential",
+		Activate:       true,
+		Stages:         []approval.PolicyStageSpec{{StageOrder: 1, Name: "Checker", AllowedRoles: []string{approval.RoleFinanceChecker}, MinApprovals: 1}},
+	})
+	if polRR.Code != http.StatusCreated {
+		t.Fatalf("POST /v1/approval-policies = %d body=%s", polRR.Code, polRR.Body.String())
+	}
+
+	// Fund escrow so maker triggers HTTP 202 APPROVAL_REQUIRED on escrow release.
+	wMerch := env.fundWallet(t, merchantID, "INR", 0)
+	custID := uuid.New()
+	wCust := env.fundWallet(t, custID, "INR", 500_000)
+	autoHold := true
+	esc, _, err := env.escrow.CreateEscrow(ctx, merchantID, "http-esc-"+uuid.NewString(), escrow.CreateEscrowInput{
+		Currency: "INR", ExpectedAmount: 100_000, MerchantWalletID: &wMerch.ID, CustomerID: &custID, AutoHold: &autoHold, Description: "HTTP approval escrow",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := env.escrow.InitiateEscrowPayment(ctx, custID, false, esc.ID, "http-epay-"+uuid.NewString(), escrow.InitiateEscrowPaymentInput{
+		PaymentMethod: "paynest_wallet", PayerWalletID: &wCust.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	relRR := env.doHTTP(t, http.MethodPost, "/v1/escrows/"+esc.ID.String()+"/release", ownerTok, "http-rel-"+uuid.NewString(), map[string]any{
+		"full": true, "reason": "Release via owner HTTP",
+	})
+	if relRR.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 APPROVAL_REQUIRED, got %d body=%s", relRR.Code, relRR.Body.String())
+	}
+	var gatedResp struct {
+		ApprovalRequestID uuid.UUID `json:"approval_request_id"`
+	}
+	_ = json.Unmarshal(relRR.Body.Bytes(), &gatedResp)
+	if gatedResp.ApprovalRequestID == uuid.Nil {
+		t.Fatalf("missing approval_request_id in 202 response: %s", relRR.Body.String())
+	}
+
+	// Cross-tenant outsider cannot read or approve the approval request (403).
+	outRead := env.doHTTP(t, http.MethodGet, "/v1/approval-requests/"+gatedResp.ApprovalRequestID.String(), outsiderTok, "", nil)
+	if outRead.Code != http.StatusForbidden {
+		t.Fatalf("outsider GET /v1/approval-requests/{id} = %d, want 403", outRead.Code)
+	}
+	outApp := env.doHTTP(t, http.MethodPost, "/v1/approval-requests/"+gatedResp.ApprovalRequestID.String()+"/approve", outsiderTok, "out-app-"+uuid.NewString(), map[string]any{"reason": "hijack"})
+	if outApp.Code != http.StatusForbidden {
+		t.Fatalf("outsider approve = %d, want 403", outApp.Code)
+	}
+
+	// Initiating owner and non-approver maker cannot approve the release request (403).
+	ownerSelfApp := env.doHTTP(t, http.MethodPost, "/v1/approval-requests/"+gatedResp.ApprovalRequestID.String()+"/approve", ownerTok, "owner-self-app-"+uuid.NewString(), map[string]any{"reason": "self approve"})
+	if ownerSelfApp.Code != http.StatusForbidden {
+		t.Fatalf("owner self-approve = %d, want 403: %s", ownerSelfApp.Code, ownerSelfApp.Body.String())
+	}
+	makerApp := env.doHTTP(t, http.MethodPost, "/v1/approval-requests/"+gatedResp.ApprovalRequestID.String()+"/approve", makerTok, "maker-app-"+uuid.NewString(), map[string]any{"reason": "maker approve"})
+	if makerApp.Code != http.StatusForbidden {
+		t.Fatalf("maker approve = %d, want 403: %s", makerApp.Code, makerApp.Body.String())
+	}
+
+	// Independent authorized checker approves over HTTP -> 200 APPROVED, worker executes cleanly.
+	chkApp := env.doHTTP(t, http.MethodPost, "/v1/approval-requests/"+gatedResp.ApprovalRequestID.String()+"/approve", checkerTok, "chk-app-"+uuid.NewString(), map[string]any{"reason": "verified"})
+	if chkApp.Code != http.StatusOK {
+		t.Fatalf("checker approve = %d, want 200: %s", chkApp.Code, chkApp.Body.String())
+	}
+	if _, err := env.approval.RunWorkerTick(ctx, "http-worker"); err != nil {
+		t.Fatal(err)
+	}
+	getRR := env.doHTTP(t, http.MethodGet, "/v1/approval-requests/"+gatedResp.ApprovalRequestID.String()+"/execution", ownerTok, "", nil)
+	if getRR.Code != http.StatusOK || !bytes.Contains(getRR.Body.Bytes(), []byte("SUCCEEDED")) {
+		t.Fatalf("expected SUCCEEDED execution record over HTTP, got %d body=%s", getRR.Code, getRR.Body.String())
+	}
+}

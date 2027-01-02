@@ -74,9 +74,9 @@ func (bi BillingInterval) Valid() bool {
 type CatchupPolicy string
 
 const (
-	CatchupSkipMissed    CatchupPolicy = "skip_missed"
-	CatchupSingleCharge  CatchupPolicy = "charge_single_catchup"
-	CatchupChargeAll     CatchupPolicy = "charge_all_missed"
+	CatchupSkipMissed   CatchupPolicy = "skip_missed"
+	CatchupSingleCharge CatchupPolicy = "charge_single_catchup"
+	CatchupChargeAll    CatchupPolicy = "charge_all_missed"
 )
 
 func (cp CatchupPolicy) Valid() bool {
@@ -413,13 +413,13 @@ type InvoiceLineItem struct {
 
 // RetryPolicy defines configurable retry offsets and retry exhaustion behavior.
 type RetryPolicy struct {
-	ID                  uuid.UUID `json:"id"`
-	Name                string    `json:"name"`
-	Scope               string    `json:"scope"`
+	ID                  uuid.UUID  `json:"id"`
+	Name                string     `json:"name"`
+	Scope               string     `json:"scope"`
 	MerchantID          *uuid.UUID `json:"merchant_id,omitempty"`
-	RetryOffsetsSeconds []int32   `json:"retry_offsets_seconds"`
-	MaxRetries          int32     `json:"max_retries"`
-	GracePeriodSeconds  int32     `json:"grace_period_seconds"`
-	FinalAction         string    `json:"final_action"`
-	Version             int32     `json:"version"`
+	RetryOffsetsSeconds []int32    `json:"retry_offsets_seconds"`
+	MaxRetries          int32      `json:"max_retries"`
+	GracePeriodSeconds  int32      `json:"grace_period_seconds"`
+	FinalAction         string     `json:"final_action"`
+	Version             int32      `json:"version"`
 }

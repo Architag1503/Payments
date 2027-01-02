@@ -233,3 +233,79 @@ func TestAssetUploadDownloadAuthorizationAndDelete(t *testing.T) {
 		t.Fatalf("download after delete status = %d, want 404", afterResp.Code)
 	}
 }
+
+func TestAssetUploadMultipartEdgeCases(t *testing.T) {
+	t.Parallel()
+	mem := newMemoryStorage()
+	api, signer := newAssetTestAPI(t, mem)
+
+	aliceToken, err := signer.Issue(uuid.New(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdfPayload := []byte("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n")
+
+	// 1. Field order independence: "file" sent BEFORE "category" and "resource_id".
+	var reorderedBuf bytes.Buffer
+	mw := multipart.NewWriter(&reorderedBuf)
+	h := make(textproto.MIMEHeader)
+	h.Set("Content-Disposition", `form-data; name="file"; filename="ordered.pdf"`)
+	h.Set("Content-Type", "application/pdf")
+	fw, err := mw.CreatePart(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fw.Write(pdfPayload)
+	_ = mw.WriteField("category", storage.CategoryReceipts)
+	_ = mw.WriteField("resource_id", "pay_reorder_1")
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/assets", &reorderedBuf)
+	req.Header.Set("Authorization", "Bearer "+aliceToken)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rr := httptest.NewRecorder()
+	api.ServeHTTP(rr, req)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("file-first multipart upload status = %d, want 201: %s", rr.Code, rr.Body.String())
+	}
+
+	// 2. Oversized file (> DefaultMaxBytes = 5 MiB) is rejected with 413.
+	tooBig := bytes.Repeat([]byte("A"), int(storage.DefaultMaxBytes)+64)
+	rr = httptest.NewRecorder()
+	api.ServeHTTP(rr, multipartUploadReq(t, aliceToken, storage.CategoryReceipts, "pay_big", "big.pdf", "application/pdf", append([]byte("%PDF-1.4\n"), tooBig...)))
+	if rr.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized upload status = %d, want 413: %s", rr.Code, rr.Body.String())
+	}
+
+	// 3. Duplicate file parts rejected with 400.
+	var dupBuf bytes.Buffer
+	dw := multipart.NewWriter(&dupBuf)
+	_ = dw.WriteField("category", storage.CategoryReceipts)
+	_ = dw.WriteField("resource_id", "pay_dup")
+	for _, fname := range []string{"a.pdf", "b.pdf"} {
+		dh := make(textproto.MIMEHeader)
+		dh.Set("Content-Disposition", `form-data; name="file"; filename="`+fname+`"`)
+		dh.Set("Content-Type", "application/pdf")
+		p, _ := dw.CreatePart(dh)
+		_, _ = p.Write(pdfPayload)
+	}
+	_ = dw.Close()
+	dupReq := httptest.NewRequest(http.MethodPost, "/v1/assets", &dupBuf)
+	dupReq.Header.Set("Authorization", "Bearer "+aliceToken)
+	dupReq.Header.Set("Content-Type", dw.FormDataContentType())
+	dupResp := httptest.NewRecorder()
+	api.ServeHTTP(dupResp, dupReq)
+	if dupResp.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate file upload status = %d, want 400: %s", dupResp.Code, dupResp.Body.String())
+	}
+
+	// 4. Malformed multipart payload rejected cleanly with 400 (never 500).
+	badReq := httptest.NewRequest(http.MethodPost, "/v1/assets", strings.NewReader("--broken-boundary\r\ngarbage"))
+	badReq.Header.Set("Authorization", "Bearer "+aliceToken)
+	badReq.Header.Set("Content-Type", "multipart/form-data; boundary=wrong-boundary")
+	badResp := httptest.NewRecorder()
+	api.ServeHTTP(badResp, badReq)
+	if badResp.Code != http.StatusBadRequest {
+		t.Fatalf("malformed multipart status = %d, want 400: %s", badResp.Code, badResp.Body.String())
+	}
+}

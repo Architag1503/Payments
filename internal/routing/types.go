@@ -17,13 +17,13 @@ import (
 
 // Domain errors for smart payment routing and policy administration.
 var (
-	ErrNoEligibleProvider  = apperr.NewRule("no_eligible_provider", "no eligible payment provider available for this payment")
-	ErrAmbiguousOutcome    = apperr.NewRule("ambiguous_payment_outcome", "previous provider attempt outcome is unknown and must be verified before failover")
-	ErrPolicyNotFound      = fmt.Errorf("routing policy %w", apperr.ErrNotFound)
-	ErrDecisionNotFound    = fmt.Errorf("routing decision %w", apperr.ErrNotFound)
-	ErrInvalidPolicy       = apperr.NewRule("invalid_routing_policy", "invalid routing policy configuration")
-	ErrPolicyConflict      = fmt.Errorf("%w: conflicting active routing policy", apperr.ErrConflict)
-	ErrUnauthorizedScope   = fmt.Errorf("%w: merchant cannot modify platform safety controls or other merchants' policies", apperr.ErrForbidden)
+	ErrNoEligibleProvider = apperr.NewRule("no_eligible_provider", "no eligible payment provider available for this payment")
+	ErrAmbiguousOutcome   = apperr.NewRule("ambiguous_payment_outcome", "previous provider attempt outcome is unknown and must be verified before failover")
+	ErrPolicyNotFound     = fmt.Errorf("routing policy %w", apperr.ErrNotFound)
+	ErrDecisionNotFound   = fmt.Errorf("routing decision %w", apperr.ErrNotFound)
+	ErrInvalidPolicy      = apperr.NewRule("invalid_routing_policy", "invalid routing policy configuration")
+	ErrPolicyConflict     = fmt.Errorf("%w: conflicting active routing policy", apperr.ErrConflict)
+	ErrUnauthorizedScope  = fmt.Errorf("%w: merchant cannot modify platform safety controls or other merchants' policies", apperr.ErrForbidden)
 )
 
 // Strategy identifies the provider selection algorithm applied to eligible providers.
@@ -303,6 +303,7 @@ type ProviderMetricsSnapshot struct {
 type CircuitSnapshot struct {
 	ProviderCode        string       `json:"provider_code"`
 	State               CircuitState `json:"state"`
+	Epoch               int64        `json:"epoch,omitempty"`
 	FailureCount        int          `json:"failure_count"`
 	ConsecutiveFailures int          `json:"consecutive_failures"`
 	HalfOpenProbes      int          `json:"half_open_probes"`
@@ -376,22 +377,22 @@ type ProviderScoreBreakdown struct {
 
 // Decision is the immutable, explainable output returned by Engine.Evaluate.
 type Decision struct {
-	ID                   uuid.UUID                `json:"id"`
-	PaymentID            uuid.UUID                `json:"payment_id"`
-	MerchantID           uuid.UUID                `json:"merchant_id"`
-	PolicyID             *uuid.UUID               `json:"policy_id,omitempty"`
-	PolicyVersion        int32                    `json:"policy_version"`
-	PolicyName           string                   `json:"policy_name,omitempty"`
-	Strategy             Strategy                 `json:"strategy"`
-	SelectedProvider     string                   `json:"selected_provider_code"`
-	SelectedAccountID    *uuid.UUID               `json:"selected_account_id,omitempty"`
-	OrderedProviders     []string                 `json:"ordered_providers"`
-	SelectionReason      string                   `json:"selection_reason"`
-	Eligible             []EligibleRecord         `json:"eligible_providers"`
-	Ineligible           []IneligibleRecord       `json:"ineligible_providers"`
-	Scores               []ProviderScoreBreakdown `json:"provider_scores"`
-	MetricsSnapshot      json.RawMessage          `json:"metrics_snapshot"`
-	FailoverFromAttempt  *int64                   `json:"failover_from_attempt_id,omitempty"`
-	CorrelationID        string                   `json:"correlation_id,omitempty"`
-	CreatedAt            time.Time                `json:"created_at"`
+	ID                  uuid.UUID                `json:"id"`
+	PaymentID           uuid.UUID                `json:"payment_id"`
+	MerchantID          uuid.UUID                `json:"merchant_id"`
+	PolicyID            *uuid.UUID               `json:"policy_id,omitempty"`
+	PolicyVersion       int32                    `json:"policy_version"`
+	PolicyName          string                   `json:"policy_name,omitempty"`
+	Strategy            Strategy                 `json:"strategy"`
+	SelectedProvider    string                   `json:"selected_provider_code"`
+	SelectedAccountID   *uuid.UUID               `json:"selected_account_id,omitempty"`
+	OrderedProviders    []string                 `json:"ordered_providers"`
+	SelectionReason     string                   `json:"selection_reason"`
+	Eligible            []EligibleRecord         `json:"eligible_providers"`
+	Ineligible          []IneligibleRecord       `json:"ineligible_providers"`
+	Scores              []ProviderScoreBreakdown `json:"provider_scores"`
+	MetricsSnapshot     json.RawMessage          `json:"metrics_snapshot"`
+	FailoverFromAttempt *int64                   `json:"failover_from_attempt_id,omitempty"`
+	CorrelationID       string                   `json:"correlation_id,omitempty"`
+	CreatedAt           time.Time                `json:"created_at"`
 }

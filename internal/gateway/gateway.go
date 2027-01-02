@@ -162,6 +162,19 @@ func New(cfg Config) http.Handler {
 	mux.Handle("/v1/admin/disputes/", private(checkoutTimeout, walletProxy))
 	mux.Handle("/v1/admin/dispute-worker/", private(checkoutTimeout, walletProxy))
 
+	// Milestone 9: Financial Intelligence, Categorization, Budgets & Savings Goals.
+	mux.Handle("/v1/analytics/", private(reportTimeout, walletProxy))
+	mux.Handle("/v1/categories", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/categories/", private(walletTimeout, walletProxy))
+	mux.Handle("GET /v1/transactions/{id}/category", private(walletTimeout, walletProxy))
+	mux.Handle("PUT /v1/transactions/{id}/category", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/categorization/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/budgets", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/budgets/", private(walletTimeout, walletProxy))
+	mux.Handle("/v1/savings-goals", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/savings-goals/", private(checkoutTimeout, walletProxy))
+	mux.Handle("/v1/admin/analytics/", private(reportTimeout, walletProxy))
+
 	mux.Handle("/pay/", public(checkoutTimeout, walletProxy))
 	mux.Handle("/checkout/", public(checkoutTimeout, walletProxy))
 

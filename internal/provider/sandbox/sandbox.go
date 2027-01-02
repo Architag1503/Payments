@@ -53,27 +53,27 @@ type ScriptedOutcome struct {
 
 // Config configures a deterministic Sandbox provider instance.
 type Config struct {
-	Name              string        // defaults to "sandbox"
-	DisplayName       string        // defaults to friendly name derived from Name
-	WebhookSecret     string        // whsec_... HMAC secret for signed sandbox callbacks
-	TimeoutDelay      time.Duration // optional sleep used by ScenarioTimeout/Delayed
-	Methods           []string      // defaults to ["sandbox_card", "sandbox_upi", "card", "upi"]
-	Currencies        []string      // defaults to ["INR", "USD", "EUR", "GBP", "JPY"]
-	Regions           []string      // defaults to ["GLOBAL", "IN", "US", "EU", "GB", "JP"]
-	MinAmount         int64         // defaults to 50
-	MaxAmount         int64         // defaults to 100_000_000
-	Environment       string        // defaults to provider.EnvironmentSandbox
-	Priority          int           // defaults to 1
-	CapacityPerMinute int           // defaults to 1000
-	SupportsRefunds              bool
-	SupportsPartialRefunds       bool
-	SupportsCapture              bool
-	SupportsDelayedCapture       bool
-	SupportsPartialCapture       bool
-	SupportsAuthorization        bool
-	SupportsRecurring            bool
-	SupportsSplitSettlement      bool
-	SupportsManagedBeneficiaries bool
+	Name                              string        // defaults to "sandbox"
+	DisplayName                       string        // defaults to friendly name derived from Name
+	WebhookSecret                     string        // whsec_... HMAC secret for signed sandbox callbacks
+	TimeoutDelay                      time.Duration // optional sleep used by ScenarioTimeout/Delayed
+	Methods                           []string      // defaults to ["sandbox_card", "sandbox_upi", "card", "upi"]
+	Currencies                        []string      // defaults to ["INR", "USD", "EUR", "GBP", "JPY"]
+	Regions                           []string      // defaults to ["GLOBAL", "IN", "US", "EU", "GB", "JP"]
+	MinAmount                         int64         // defaults to 50
+	MaxAmount                         int64         // defaults to 100_000_000
+	Environment                       string        // defaults to provider.EnvironmentSandbox
+	Priority                          int           // defaults to 1
+	CapacityPerMinute                 int           // defaults to 1000
+	SupportsRefunds                   bool
+	SupportsPartialRefunds            bool
+	SupportsCapture                   bool
+	SupportsDelayedCapture            bool
+	SupportsPartialCapture            bool
+	SupportsAuthorization             bool
+	SupportsRecurring                 bool
+	SupportsSplitSettlement           bool
+	SupportsManagedBeneficiaries      bool
 	SupportsPayouts                   bool
 	SupportsPayoutStatusLookup        bool
 	SupportsPayoutReversal            bool
@@ -88,7 +88,7 @@ type Config struct {
 	SupportsDisputeFeeInfo            bool
 	SupportsDisputeReconciliation     bool
 	AllowsLateEvidenceSubmission      bool
-	Disabled                     bool
+	Disabled                          bool
 }
 
 type paymentState struct {
@@ -105,14 +105,14 @@ type paymentState struct {
 }
 
 type payoutState struct {
-	ref       string
-	idem      string
-	amount    int64
-	currency  string
-	status    string
-	code      string
-	reason    string
-	reversed  bool
+	ref      string
+	idem     string
+	amount   int64
+	currency string
+	status   string
+	code     string
+	reason   string
+	reversed bool
 }
 
 // Provider is a deterministic simulated payment gateway implementing PaymentProvider,
@@ -124,10 +124,10 @@ type Provider struct {
 	timeoutDelay time.Duration
 	caps         provider.ProviderCapabilities
 
-	mu            sync.RWMutex
-	payments      map[string]paymentState
-	payouts       map[string]payoutState
-	payoutByIdem  map[string]string
+	mu              sync.RWMutex
+	payments        map[string]paymentState
+	payouts         map[string]payoutState
+	payoutByIdem    map[string]string
 	scripted        []ScriptedOutcome
 	payoutQueue     []ScriptedOutcome
 	refundQueue     []ScriptedOutcome
@@ -186,23 +186,23 @@ func New(cfg Config) *Provider {
 	}
 	authz := cfg.SupportsAuthorization || cfg.SupportsCapture || name != ""
 	caps := provider.ProviderCapabilities{
-		ProviderCode:                 name,
-		DisplayName:                  display,
-		SupportedCurrencies:          slices.Clone(currencies),
-		SupportedMethods:             slices.Clone(methods),
-		SupportedRegions:             slices.Clone(regions),
-		MinAmount:                    minAmt,
-		MaxAmount:                    maxAmt,
-		Environment:                  env,
-		SupportsRefunds:              cfg.SupportsRefunds,
-		SupportsPartialRefunds:       cfg.SupportsPartialRefunds,
-		SupportsCapture:              cfg.SupportsCapture,
-		SupportsDelayedCapture:       cfg.SupportsDelayedCapture,
-		SupportsPartialCapture:       cfg.SupportsPartialCapture,
-		SupportsAuthorization:        authz,
-		SupportsRecurring:            cfg.SupportsRecurring,
-		SupportsSplitSettlement:      cfg.SupportsSplitSettlement,
-		SupportsManagedBeneficiaries: cfg.SupportsManagedBeneficiaries,
+		ProviderCode:                      name,
+		DisplayName:                       display,
+		SupportedCurrencies:               slices.Clone(currencies),
+		SupportedMethods:                  slices.Clone(methods),
+		SupportedRegions:                  slices.Clone(regions),
+		MinAmount:                         minAmt,
+		MaxAmount:                         maxAmt,
+		Environment:                       env,
+		SupportsRefunds:                   cfg.SupportsRefunds,
+		SupportsPartialRefunds:            cfg.SupportsPartialRefunds,
+		SupportsCapture:                   cfg.SupportsCapture,
+		SupportsDelayedCapture:            cfg.SupportsDelayedCapture,
+		SupportsPartialCapture:            cfg.SupportsPartialCapture,
+		SupportsAuthorization:             authz,
+		SupportsRecurring:                 cfg.SupportsRecurring,
+		SupportsSplitSettlement:           cfg.SupportsSplitSettlement,
+		SupportsManagedBeneficiaries:      cfg.SupportsManagedBeneficiaries,
 		SupportsPayouts:                   cfg.SupportsPayouts,
 		SupportsPayoutStatusLookup:        cfg.SupportsPayoutStatusLookup,
 		SupportsPayoutReversal:            cfg.SupportsPayoutReversal,

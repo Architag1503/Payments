@@ -1,0 +1,56 @@
+groups:
+  - name: paynest_financial_intelligence
+    rules:
+      - alert: FinancialIntelligenceConsumerDeadLetters
+        expr: sum(increase(paynest_analytics_events_processed_total{status="dead_letter"}[15m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Financial intelligence event consumer sent events to dead_letter"
+          description: "{{ $value }} analytics events entered dead_letter in the last 15m."
+
+      - alert: FinancialIntelligenceConsumerLagHigh
+        expr: max by (stream) (paynest_analytics_consumer_lag_seconds) > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Financial intelligence consumer lag above 60s"
+          description: "Stream {{ $labels.stream }} analytics consumer lag is {{ $value }}s."
+
+      - alert: AnalyticsReconciliationExceptionsDetected
+        expr: sum(increase(paynest_analytics_reconciliation_exceptions_total[30m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Analytics read-model reconciliation exceptions detected"
+          description: "Reconciliation detected {{ $value }} discrepancies (missing facts, amount mismatches, or metric drift)."
+
+      - alert: AnalyticsQueryLatencyDegraded
+        expr: histogram_quantile(0.95, sum by (le, endpoint) (rate(paynest_analytics_query_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Financial intelligence analytics endpoint P95 > 500ms"
+          description: "Analytics endpoint {{ $labels.endpoint }} P95 latency is {{ $value }}s."
+
+      - alert: FinancialIntelligenceWorkerStalled
+        expr: |
+          (absent(job_runs_total{exported_job="intelligence-worker"}) and absent(job_runs_total{job="intelligence-worker"}))
+          or
+          (
+            (
+              sum(increase(job_runs_total{exported_job="intelligence-worker", status="succeeded"}[10m]))
+              or
+              sum(increase(job_runs_total{job="intelligence-worker", status="succeeded"}[10m]))
+            ) == 0
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Financial intelligence background worker inactive or stalled"
+          description: "No successful intelligence-worker sweep recorded in the last 10m."

@@ -101,7 +101,7 @@ Supporting tools under [`cmd/`](cmd):
 ## Quick Start (Docker Compose)
 
 ### Prerequisites
-- Go `1.26+` (module targets `go 1.26.11`; `github.com/fiston-user/payments`)
+- Go `1.26+` (module targets `go 1.26.12`; `github.com/fiston-user/payments`)
 - Docker & Docker Compose
 - GNU `make` and OpenSSL (`sqlc`, `buf`, `migrate`, `kind`, `kubectl`, `helm` optional for codegen/K8s)
 
@@ -153,8 +153,9 @@ buf lint
 make test-integration
 make test-race
 
-# k6 load test against running Compose stack
+# k6 load tests against running Compose stack
 make loadtest
+make loadtest-intelligence
 
 # Toxiproxy chaos Game Day + post-chaos ledger invariant verification
 make chaos-up
@@ -329,6 +330,18 @@ Paynest extends `cmd/wallet` ([`internal/dispute`](internal/dispute/service.go))
 
 ---
 
+## Financial Intelligence, Categorization, Budgets & Savings Goals (Milestone 9)
+
+Paynest extends `cmd/wallet` ([`internal/intelligence`](internal/intelligence/types.go)), `notification`, `webhook`, `gateway`, and `checkout` pipelines with an event-driven financial analytics, deterministic categorization, budget alerting, and savings goals engine:
+
+- **Event-Driven Analytics Read Models & Strict Multi-Currency Accounting:** Consumes `WALLET` (`wallet.events.>`, including additive `wallet.payment.refunded.v1`) and `TRANSFER` (`transfer.events.>`) JetStream streams idempotently (`analytics_processed_events` + canonical `fact_key` deduplication) into `analytics_transaction_facts`, `analytics_daily_metrics`, `analytics_monthly_metrics`, and `analytics_category_spending` on the `reports` bulkhead pool without mutating the double-entry ledger. Isolates currencies strictly (`INR`, `USD`, `EUR`, `GBP`, `JPY`, `KWD`), preserves `pending`/`failed`/`self_transfer` exclusions, supports IANA timezones, DST/leap-year reporting periods, safe zero-denominator comparisons, optional point-in-time FX converted overviews (`analytics_fx_rates`), and formula-safe CSV/JSON exports.
+- **Deterministic Categorization & Sticky Overrides:** Seeds 19 system categories distinctly separated from accounting accounts alongside tenant custom categories (`DELETE` soft-archives cleanly), applying strict 5-tier precedence (`user_override > tenant_rule > verified_merchant > system_rule > optional opt-in redacted ai_classifier`) where user manual overrides remain sticky across rule updates and historical backfills.
+- **Budgets, Deduplicated Alerts & Savings Goals:** Supports monthly, weekly, and custom budgets with historical `budget_periods` snapshots, refund offsets, outbox-driven threshold notifications (`BudgetThresholdReached`, deduplicated via `UNIQUE (budget_period_id, threshold_pct)`), plus tracking-only vs real ledger-backed (`wallet.Service.Transfer`) savings goals (`SavingsGoalCompleted`) enforced by database check constraints.
+- **Resumable Historical Backfill, Reconciliation & Observability:** Runs non-locking keyset-paginated backfills (`dry_run` + cursor resume), reconciles read models against authoritative `payments`, `payment_refunds`, `payout_instructions`, and `analytics_daily_metrics` into `analytics_reconciliation_exceptions`, and ships Grafana dashboard [`financial-intelligence.json`](deploy/grafana/dashboards/financial-intelligence.json), Prometheus alerts [`alerts-intelligence.yml`](deploy/prometheus/alerts-intelligence.yml), OpenAPI [`openapi-milestone9.yaml`](api/openapi-milestone9.yaml), and k6 workload [`loadtest/intelligence.js`](loadtest/intelligence.js).
+- **API & Docs:** [`docs/milestone-9/`](docs/milestone-9/README.md) · [`api/openapi-milestone9.yaml`](api/openapi-milestone9.yaml) · [`api/intelligence.http`](api/intelligence.http) · [`deploy/prometheus/alerts-intelligence.yml`](deploy/prometheus/alerts-intelligence.yml) · [`loadtest/intelligence.js`](loadtest/intelligence.js)
+
+---
+
 ## Documentation
 
 Detailed system design guides and implementation notes live in [`docs/`](docs/00-Project-Overview.md):
@@ -336,6 +349,7 @@ Detailed system design guides and implementation notes live in [`docs/`](docs/00
 - **Architecture & Core Design:** [Project Overview](docs/00-Project-Overview.md) · [System Architecture](docs/01-Architecture.md) · [Tech Stack](docs/02-Technology-Stack.md) · [Database Design](docs/04-Database-Design.md)
 - **APIs & Distributed Flows:** [API Documentation](docs/05-API-Documentation.md) · [gRPC Communication](docs/06-gRPC-Communication.md) · [Event-Driven Architecture](docs/07-Event-Driven-Architecture.md) · [Saga Pattern](docs/08-Saga-Pattern.md)
 - **Operations & Reliability:** [Environment Setup](docs/03-Environment-Setup.md) · [Neon Setup](docs/neon-setup.md) · [Testing Strategy](docs/09-Testing-Strategy.md) · [Observability](docs/10-Observability.md) · [Docker & CI/CD](docs/11-Docker-and-CI-CD.md) · [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md) · [Security](docs/13-Security.md) · [Performance](docs/14-Performance.md) · [Chaos Engineering](docs/15-Chaos-Engineering.md) · [Troubleshooting](docs/16-Troubleshooting.md)
+- **Engineering Audit & CI Verification (`2027-01-02`):** [`docs/engineering-audit/`](docs/engineering-audit/repository-audit.md) · [CI Failure Analysis](docs/engineering-audit/ci-failure-analysis.md) · [Security & Vulnerability Report](docs/engineering-audit/security-vulnerability-report.md) · [Test Results](docs/engineering-audit/test-results.md) · [Production Readiness Checklist](docs/engineering-audit/production-readiness-checklist.md) · [Known Issues](docs/engineering-audit/known-issues.md)
 - **Incremental Build Notes:** [`docs/episodes/episode-01.md`](docs/episodes/episode-01.md) – [`docs/episodes/episode-24.md`](docs/episodes/episode-24.md)
 
 ---

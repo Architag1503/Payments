@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"strings"
 	"sync"
 	"testing"
@@ -703,21 +705,21 @@ func TestScenario5And6ApprovalGatingRefundDuplicateAndEscrowRestriction(t *testi
 	}
 
 	// Discretionary refund is gated cleanly by Milestone 7 maker-checker policy!
-	_, err = env.dispute.TriggerDiscretionaryRefund(ctx, merchActor, disp.Dispute.ID, "idem-rf-1", dispute.DiscretionaryRefundInput{
+	_, err = env.dispute.TriggerDiscretionaryRefund(ctx, merchActor, disp.Dispute.ID, "idem-rf-1-"+uuid.NewString(), dispute.DiscretionaryRefundInput{
 		Amount: 500_000, Reason: "full discretionary refund", Scenario: "success",
 	})
 	ar, gated := approval.IsApprovalRequired(err)
 	if !gated {
 		t.Fatalf("expected ApprovalRequiredError, got %v", err)
 	}
-	if _, err := env.approval.DecideRequest(ctx, approval.Actor{UserID: checkerID}, ar.Request.ID, "APPROVE", "idem-chk-1", "verified", nil); err != nil {
+	if _, err := env.approval.DecideRequest(ctx, approval.Actor{UserID: checkerID}, ar.Request.ID, "APPROVE", "idem-chk-1-"+uuid.NewString(), "verified", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.approval.RunWorkerTick(ctx, "test-worker"); err != nil {
 		t.Fatal(err)
 	}
 	// Duplicate discretionary refund blocked by existing-refund detection!
-	_, dupErr := env.dispute.TriggerDiscretionaryRefund(ctx, merchActor, disp.Dispute.ID, "idem-rf-2", dispute.DiscretionaryRefundInput{
+	_, dupErr := env.dispute.TriggerDiscretionaryRefund(ctx, merchActor, disp.Dispute.ID, "idem-rf-2-"+uuid.NewString(), dispute.DiscretionaryRefundInput{
 		Amount: 100_000, Reason: "duplicate refund", Scenario: "success",
 	})
 	ar2, _ := approval.IsApprovalRequired(dupErr)
@@ -749,7 +751,7 @@ func TestScenario5And6ApprovalGatingRefundDuplicateAndEscrowRestriction(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.escrow.ReleaseFunds(ctx, merchantID, true, esc.ID, "idem-rel-blocked", escrow.ReleaseInput{Full: true}); err == nil {
+	if _, err := env.escrow.ReleaseFunds(ctx, merchantID, true, esc.ID, "idem-rel-blocked-"+uuid.NewString(), escrow.ReleaseInput{Full: true}); err == nil {
 		t.Fatalf("expected escrow release to be blocked while disputed!")
 	}
 	opsActor := dispute.Actor{UserID: uuid.New(), IsOpsReviewer: true}
@@ -758,7 +760,7 @@ func TestScenario5And6ApprovalGatingRefundDuplicateAndEscrowRestriction(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.escrow.ReleaseFunds(ctx, merchantID, true, esc.ID, "idem-rel-ok", escrow.ReleaseInput{Full: true}); err != nil {
+	if _, err := env.escrow.ReleaseFunds(ctx, merchantID, true, esc.ID, "idem-rel-ok-"+uuid.NewString(), escrow.ReleaseInput{Full: true}); err != nil {
 		t.Fatalf("expected escrow release to succeed after dispute resolution: %v", err)
 	}
 }
@@ -786,7 +788,7 @@ func TestScenario7And8AmbiguousTimeoutConcurrencyDeadlinesAndReconciliation(t *t
 		ProviderDisputeRef: dispRef, ProviderPaymentRef: pay.ProviderReference,
 		Category: "card_chargeback", Status: provider.DisputeStatusEvidenceRequired,
 		ProviderReasonCode: "sandbox_not_received", Amount: 800_000, Currency: "INR", DeadlineAt: &dl,
-	}, "corr-to")
+	}, "corr-to-"+uuid.NewString())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -807,7 +809,7 @@ func TestScenario7And8AmbiguousTimeoutConcurrencyDeadlinesAndReconciliation(t *t
 	// Enqueue ambiguous_timeout: provider accepted BEFORE network dropped!
 	// Verify system records UNKNOWN then worker checks GetDispute -> SUBMITTED WITHOUT a second provider call!
 	sbProv.EnqueueDisputeOutcomes(sandbox.ScriptedDisputeOutcome{Scenario: sandbox.ScenarioAmbiguousTimeout})
-	sub, err := env.dispute.SubmitEvidencePackage(ctx, merchActor, det.Dispute.ID, "idem-ambig-1", dispute.SubmitPackageInput{PackageID: pkg.ID})
+	sub, err := env.dispute.SubmitEvidencePackage(ctx, merchActor, det.Dispute.ID, "idem-ambig-"+uuid.NewString(), dispute.SubmitPackageInput{PackageID: pkg.ID})
 	if err != nil || sub.Status != "UNKNOWN" {
 		t.Fatalf("expected UNKNOWN submission on timeout, got %+v err=%v", sub, err)
 	}
@@ -865,7 +867,7 @@ func TestScenario7And8AmbiguousTimeoutConcurrencyDeadlinesAndReconciliation(t *t
 		ProviderDisputeRef: dRef3, ProviderPaymentRef: pay3.ProviderReference,
 		Category: "card_chargeback", Status: provider.DisputeStatusEvidenceRequired,
 		ProviderReasonCode: "sandbox_not_received", Amount: 300_000, Currency: "INR", DeadlineAt: &dl3,
-	}, "corr-dl")
+	}, "corr-dl-"+uuid.NewString())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -884,13 +886,13 @@ func TestScenario7And8AmbiguousTimeoutConcurrencyDeadlinesAndReconciliation(t *t
 	if err != nil || eSum.DeadlinesExpired == 0 {
 		t.Fatalf("expected deadline expired: sum=%+v err=%v", eSum, err)
 	}
-	if _, err := env.dispute.SubmitEvidencePackage(ctx, merchActor, det3.Dispute.ID, "idem-late-3", dispute.SubmitPackageInput{PackageID: pkg3.ID}); !errors.Is(err, dispute.ErrDeadlineExpired) {
+	if _, err := env.dispute.SubmitEvidencePackage(ctx, merchActor, det3.Dispute.ID, "idem-late-"+uuid.NewString(), dispute.SubmitPackageInput{PackageID: pkg3.ID}); !errors.Is(err, dispute.ErrDeadlineExpired) {
 		t.Fatalf("expected ErrDeadlineExpired blocking late submission, got %v", err)
 	}
 
 	// Provider reconciliation detects status discrepancy + missing internal dispute seeded on provider!
 	sbProv.SeedDispute(provider.DisputeDetails{
-		ProviderDisputeRef: "dp_missing_internal", ProviderPaymentRef: pay3.ProviderReference,
+		ProviderDisputeRef: "dp_missing_internal_" + uuid.NewString()[:8], ProviderPaymentRef: pay3.ProviderReference,
 		Category: "card_chargeback", Status: provider.DisputeStatusOpened,
 		ProviderReasonCode: "sandbox_fraud", Amount: 300_000, Currency: "INR",
 	})
@@ -931,7 +933,7 @@ func TestConcurrencyPackageSubmissionAndRefundRaces(t *testing.T) {
 		ProviderDisputeRef: dispRef, ProviderPaymentRef: pay.ProviderReference,
 		Category: "card_chargeback", Status: provider.DisputeStatusEvidenceRequired,
 		ProviderReasonCode: "sandbox_not_received", Amount: 600_000, Currency: "INR", DeadlineAt: &dl,
-	}, "corr-race")
+	}, "corr-race-"+uuid.NewString())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1046,6 +1048,81 @@ func TestHTTPHandlersAndEvidenceDownload(t *testing.T) {
 	env.mux.ServeHTTP(accRR, accReq)
 	if accRR.Code != http.StatusOK {
 		t.Fatalf("GET .../access = %d body=%s", accRR.Code, accRR.Body.String())
+	}
+
+	// Multipart evidence upload & hardened download headers (nosniff + no-store + sanitized disposition)
+	var mpBuf bytes.Buffer
+	mw := multipart.NewWriter(&mpBuf)
+	_ = mw.WriteField("category", dispute.EvOrderConfirmation)
+	partHdr := make(textproto.MIMEHeader)
+	partHdr.Set("Content-Disposition", `form-data; name="file"; filename="safe;\"quote.png"`)
+	partHdr.Set("Content-Type", "image/png")
+	fw, err := mw.CreatePart(partHdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fw.Write(pngHdr)
+	_ = mw.Close()
+
+	mpReq := httptest.NewRequest(http.MethodPost, "/v1/disputes/"+detail.Dispute.ID.String()+"/evidence", &mpBuf)
+	mpReq.Header.Set("Authorization", "Bearer "+mTok)
+	mpReq.Header.Set("Content-Type", mw.FormDataContentType())
+	mpRR := httptest.NewRecorder()
+	env.mux.ServeHTTP(mpRR, mpReq)
+	if mpRR.Code != http.StatusCreated {
+		t.Fatalf("POST multipart evidence = %d body=%s", mpRR.Code, mpRR.Body.String())
+	}
+	var mpEv dispute.EvidenceView
+	_ = json.Unmarshal(mpRR.Body.Bytes(), &mpEv)
+
+	dlReq := httptest.NewRequest(http.MethodGet, "/v1/disputes/"+detail.Dispute.ID.String()+"/evidence/"+mpEv.ID.String()+"/download", nil)
+	dlReq.Header.Set("Authorization", "Bearer "+mTok)
+	dlRR := httptest.NewRecorder()
+	env.mux.ServeHTTP(dlRR, dlReq)
+	if dlRR.Code != http.StatusOK || dlRR.Header().Get("X-Content-Type-Options") != "nosniff" || dlRR.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("download security headers missing: code=%d headers=%v", dlRR.Code, dlRR.Header())
+	}
+
+	// Oversized multipart upload (> 5 MiB storage max) -> 413 Request Entity Too Large
+	var bigBuf bytes.Buffer
+	bigW := multipart.NewWriter(&bigBuf)
+	_ = bigW.WriteField("category", dispute.EvOrderConfirmation)
+	bfw, _ := bigW.CreateFormFile("file", "oversized.png")
+	_, _ = bfw.Write(append(pngHdr, bytes.Repeat([]byte{0}, (5<<20)+1024)...))
+	_ = bigW.Close()
+	bigReq := httptest.NewRequest(http.MethodPost, "/v1/disputes/"+detail.Dispute.ID.String()+"/evidence", &bigBuf)
+	bigReq.Header.Set("Authorization", "Bearer "+mTok)
+	bigReq.Header.Set("Content-Type", bigW.FormDataContentType())
+	bigRR := httptest.NewRecorder()
+	env.mux.ServeHTTP(bigRR, bigReq)
+	if bigRR.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized multipart evidence = %d, want 413: %s", bigRR.Code, bigRR.Body.String())
+	}
+
+	// Malformed multipart upload -> 400 Bad Request (never 500)
+	badMPReq := httptest.NewRequest(http.MethodPost, "/v1/disputes/"+detail.Dispute.ID.String()+"/evidence", strings.NewReader("--bad"))
+	badMPReq.Header.Set("Authorization", "Bearer "+mTok)
+	badMPReq.Header.Set("Content-Type", "multipart/form-data; boundary=mismatch")
+	badMPRR := httptest.NewRecorder()
+	env.mux.ServeHTTP(badMPRR, badMPReq)
+	if badMPRR.Code != http.StatusBadRequest {
+		t.Fatalf("malformed multipart evidence = %d, want 400: %s", badMPRR.Code, badMPRR.Body.String())
+	}
+
+	// Malformed base64 JSON upload -> 400 Bad Request
+	badB64Body, _ := json.Marshal(map[string]any{
+		"category":     dispute.EvOrderConfirmation,
+		"filename":     "bad.png",
+		"content_type": "image/png",
+		"data_base64":  "!!!not-valid-base64!!!",
+	})
+	badB64Req := httptest.NewRequest(http.MethodPost, "/v1/disputes/"+detail.Dispute.ID.String()+"/evidence", bytes.NewReader(badB64Body))
+	badB64Req.Header.Set("Authorization", "Bearer "+mTok)
+	badB64Req.Header.Set("Content-Type", "application/json")
+	badB64RR := httptest.NewRecorder()
+	env.mux.ServeHTTP(badB64RR, badB64Req)
+	if badB64RR.Code != http.StatusBadRequest {
+		t.Fatalf("malformed base64 JSON upload = %d, want 400: %s", badB64RR.Code, badB64RR.Body.String())
 	}
 }
 

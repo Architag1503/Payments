@@ -87,35 +87,35 @@ func IsSafeToFailover(outcome AttemptOutcome, class FailureClass) bool {
 
 // Standard normalized errors returned by provider adapters and registry lookups.
 var (
-	ErrProviderNotFound           = errors.New("provider not configured")
-	ErrDuplicateProvider          = errors.New("provider already registered")
-	ErrProviderDisabled           = errors.New("provider is disabled")
-	ErrUnsupportedMethod          = errors.New("payment method not supported by provider")
-	ErrUnsupportedCurrency        = errors.New("currency not supported by provider")
-	ErrUnsupportedRegion          = errors.New("region not supported by provider")
-	ErrAmountOutOfBounds          = errors.New("amount outside provider capability bounds")
-	ErrRecurringNotSupported      = errors.New("recurring payments are not supported by this provider")
-	ErrMissingMerchantAcct        = errors.New("merchant account not configured for provider")
-	ErrRefundNotSupported         = errors.New("refunds are not supported by this provider")
-	ErrPartialRefundNotSupported  = errors.New("partial refunds are not supported by this provider")
-	ErrDelayedCaptureNotSupported = errors.New("delayed capture is not supported by this provider")
-	ErrPartialCaptureNotSupported = errors.New("partial capture is not supported by this provider")
+	ErrProviderNotFound            = errors.New("provider not configured")
+	ErrDuplicateProvider           = errors.New("provider already registered")
+	ErrProviderDisabled            = errors.New("provider is disabled")
+	ErrUnsupportedMethod           = errors.New("payment method not supported by provider")
+	ErrUnsupportedCurrency         = errors.New("currency not supported by provider")
+	ErrUnsupportedRegion           = errors.New("region not supported by provider")
+	ErrAmountOutOfBounds           = errors.New("amount outside provider capability bounds")
+	ErrRecurringNotSupported       = errors.New("recurring payments are not supported by this provider")
+	ErrMissingMerchantAcct         = errors.New("merchant account not configured for provider")
+	ErrRefundNotSupported          = errors.New("refunds are not supported by this provider")
+	ErrPartialRefundNotSupported   = errors.New("partial refunds are not supported by this provider")
+	ErrDelayedCaptureNotSupported  = errors.New("delayed capture is not supported by this provider")
+	ErrPartialCaptureNotSupported  = errors.New("partial capture is not supported by this provider")
 	ErrSplitSettlementNotSupported = errors.New("native split settlement is not supported by this provider")
-	ErrBeneficiariesNotSupported  = errors.New("managed beneficiaries are not supported by this provider")
-	ErrPayoutNotSupported         = errors.New("payouts are not supported by this provider")
-	ErrPayoutLookupNotSupported   = errors.New("payout status lookup is not supported by this provider")
-	ErrPayoutReversalNotSupported = errors.New("payout reversal is not supported by this provider")
-	ErrAuthExpired                = errors.New("provider authorization has expired")
-	ErrInvalidSignature           = errors.New("invalid provider webhook signature")
-	ErrReplayTimestamp            = errors.New("provider webhook timestamp outside tolerance")
-	ErrProviderTimeout            = errors.New("provider request timed out")
-	ErrProviderTransient          = errors.New("transient provider failure")
-	ErrProviderUnavailable        = errors.New("provider service unavailable")
-	ErrProviderRateLimited        = errors.New("provider rate limited")
-	ErrProviderAuthConfig         = errors.New("provider authentication or configuration error")
-	ErrAmbiguousOutcome           = errors.New("provider response timed out with ambiguous payment outcome")
-	ErrProviderDeclined           = errors.New("payment declined by provider")
-	ErrMalformedWebhookEvent      = errors.New("malformed provider webhook payload")
+	ErrBeneficiariesNotSupported   = errors.New("managed beneficiaries are not supported by this provider")
+	ErrPayoutNotSupported          = errors.New("payouts are not supported by this provider")
+	ErrPayoutLookupNotSupported    = errors.New("payout status lookup is not supported by this provider")
+	ErrPayoutReversalNotSupported  = errors.New("payout reversal is not supported by this provider")
+	ErrAuthExpired                 = errors.New("provider authorization has expired")
+	ErrInvalidSignature            = errors.New("invalid provider webhook signature")
+	ErrReplayTimestamp             = errors.New("provider webhook timestamp outside tolerance")
+	ErrProviderTimeout             = errors.New("provider request timed out")
+	ErrProviderTransient           = errors.New("transient provider failure")
+	ErrProviderUnavailable         = errors.New("provider service unavailable")
+	ErrProviderRateLimited         = errors.New("provider rate limited")
+	ErrProviderAuthConfig          = errors.New("provider authentication or configuration error")
+	ErrAmbiguousOutcome            = errors.New("provider response timed out with ambiguous payment outcome")
+	ErrProviderDeclined            = errors.New("payment declined by provider")
+	ErrMalformedWebhookEvent       = errors.New("malformed provider webhook payload")
 )
 
 // ProviderError carries a normalized error classification, failover safety outcome,
@@ -238,24 +238,24 @@ func IsRetryable(err error) bool {
 // ProviderCapabilities declares what currencies, methods, regions, amount bounds,
 // and operational features a provider adapter supports.
 type ProviderCapabilities struct {
-	ProviderCode               string         `json:"provider_code"`
-	DisplayName                string         `json:"display_name"`
-	SupportedCurrencies        []string       `json:"supported_currencies"`
-	SupportedMethods           []string       `json:"supported_methods"`
-	SupportedRegions           []string       `json:"supported_regions"`
-	MinAmount                  int64          `json:"min_amount"`
-	MaxAmount                  int64          `json:"max_amount"`
-	MerchantAccountRequired    bool           `json:"merchant_account_required"`
-	Environment                string         `json:"environment"` // "sandbox" | "production"
-	SupportsRefunds            bool           `json:"supports_refunds"`
-	SupportsPartialRefunds     bool           `json:"supports_partial_refunds"`
-	SupportsCapture            bool           `json:"supports_capture"`
-	SupportsDelayedCapture     bool           `json:"supports_delayed_capture"`
-	SupportsPartialCapture     bool           `json:"supports_partial_capture"`
-	SupportsAuthorization      bool           `json:"supports_authorization"`
-	SupportsRecurring          bool           `json:"supports_recurring"`
-	SupportsSplitSettlement    bool           `json:"supports_split_settlement"`
-	SupportsManagedBeneficiaries bool         `json:"supports_managed_beneficiaries"`
+	ProviderCode                      string         `json:"provider_code"`
+	DisplayName                       string         `json:"display_name"`
+	SupportedCurrencies               []string       `json:"supported_currencies"`
+	SupportedMethods                  []string       `json:"supported_methods"`
+	SupportedRegions                  []string       `json:"supported_regions"`
+	MinAmount                         int64          `json:"min_amount"`
+	MaxAmount                         int64          `json:"max_amount"`
+	MerchantAccountRequired           bool           `json:"merchant_account_required"`
+	Environment                       string         `json:"environment"` // "sandbox" | "production"
+	SupportsRefunds                   bool           `json:"supports_refunds"`
+	SupportsPartialRefunds            bool           `json:"supports_partial_refunds"`
+	SupportsCapture                   bool           `json:"supports_capture"`
+	SupportsDelayedCapture            bool           `json:"supports_delayed_capture"`
+	SupportsPartialCapture            bool           `json:"supports_partial_capture"`
+	SupportsAuthorization             bool           `json:"supports_authorization"`
+	SupportsRecurring                 bool           `json:"supports_recurring"`
+	SupportsSplitSettlement           bool           `json:"supports_split_settlement"`
+	SupportsManagedBeneficiaries      bool           `json:"supports_managed_beneficiaries"`
 	SupportsPayouts                   bool           `json:"supports_payouts"`
 	SupportsPayoutStatusLookup        bool           `json:"supports_payout_status_lookup"`
 	SupportsPayoutReversal            bool           `json:"supports_payout_reversal"`
@@ -270,10 +270,10 @@ type ProviderCapabilities struct {
 	SupportsDisputeFeeInfo            bool           `json:"supports_dispute_fee_info"`
 	SupportsDisputeReconciliation     bool           `json:"supports_dispute_reconciliation"`
 	AllowsLateEvidenceSubmission      bool           `json:"allows_late_evidence_submission"`
-	Restrictions               map[string]any `json:"restrictions,omitempty"`
-	Enabled                    bool           `json:"enabled"`
-	Priority                   int            `json:"priority"`
-	CapacityPerMinute          int            `json:"capacity_per_minute"`
+	Restrictions                      map[string]any `json:"restrictions,omitempty"`
+	Enabled                           bool           `json:"enabled"`
+	Priority                          int            `json:"priority"`
+	CapacityPerMinute                 int            `json:"capacity_per_minute"`
 }
 
 // EligibilityCheck defines payment request dimensions evaluated against ProviderCapabilities.
@@ -534,11 +534,11 @@ type ReversePayoutRequest struct {
 
 // ReversePayoutResult reports payout reversal outcome.
 type ReversePayoutResult struct {
-	Provider            string
-	ReversalReference   string
-	Status              string
-	Simulated           bool
-	Metadata            map[string]any
+	Provider          string
+	ReversalReference string
+	Status            string
+	Simulated         bool
+	Metadata          map[string]any
 }
 
 // SplitRecipientInput describes one beneficiary share for native provider split settlement.

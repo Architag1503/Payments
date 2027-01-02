@@ -1,0 +1,224 @@
+openapi: 3.1.0
+info:
+  title: Paynest Financial Intelligence API (Milestone 9)
+  version: 1.0.0
+  description: >
+    Multi-currency financial analytics, deterministic categorization, budgets with
+    deduplicated threshold alerts, savings goals, resumable historical backfill,
+    and authoritative ledger reconciliation for the Paynest platform.
+servers:
+  - url: http://localhost:8080
+    description: Paynest API Gateway
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    Period:
+      name: period
+      in: query
+      schema:
+        type: string
+        enum:
+          - today
+          - yesterday
+          - current_week
+          - previous_week
+          - current_month
+          - previous_month
+          - current_quarter
+          - previous_quarter
+          - current_year
+          - previous_year
+          - custom
+    Timezone:
+      name: tz
+      in: query
+      schema:
+        type: string
+        example: Asia/Kolkata
+    Currency:
+      name: currency
+      in: query
+      schema:
+        type: string
+        enum: [USD, EUR, GBP, JPY, INR, KWD]
+    ReportingCurrency:
+      name: reporting_currency
+      in: query
+      schema:
+        type: string
+        enum: [USD, EUR, GBP, JPY, INR, KWD]
+    ActorRole:
+      name: actor_role
+      in: query
+      schema:
+        type: string
+        enum: [merchant, customer, wallet_owner, platform]
+paths:
+  /v1/analytics/overview:
+    get:
+      summary: Multi-currency isolated financial overview
+      parameters:
+        - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/Timezone'
+        - $ref: '#/components/parameters/Currency'
+        - $ref: '#/components/parameters/ReportingCurrency'
+        - $ref: '#/components/parameters/ActorRole'
+      responses:
+        '200': { description: Overview metrics per currency and role }
+  /v1/analytics/cash-flow:
+    get:
+      summary: Net cash flow and time-series breakdown
+      parameters:
+        - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/Timezone'
+        - $ref: '#/components/parameters/Currency'
+        - { name: granularity, in: query, schema: { type: string, enum: [daily, weekly, monthly, quarterly, yearly] } }
+      responses:
+        '200': { description: Cash flow summary and buckets }
+  /v1/analytics/transactions:
+    get:
+      summary: Paginated transaction facts summary and items
+      responses:
+        '200': { description: Paginated transaction facts }
+  /v1/analytics/spending:
+    get:
+      summary: Completed outflow spending metrics and category totals
+      responses:
+        '200': { description: Spending summary }
+  /v1/analytics/income:
+    get:
+      summary: Completed inflow metrics (excluding refunds from revenue)
+      responses:
+        '200': { description: Income summary }
+  /v1/analytics/categories:
+    get:
+      summary: Spending & inflow breakdown by financial category
+      responses:
+        '200': { description: Category breakdown }
+  /v1/analytics/trends:
+    get:
+      summary: Time-series trends in caller reporting timezone
+      responses:
+        '200': { description: Paginated time-series buckets }
+  /v1/analytics/comparison:
+    get:
+      summary: Period-over-period and historical baseline comparisons (zero-safe)
+      responses:
+        '200': { description: Comparative analytics }
+  /v1/analytics/fees:
+    get:
+      summary: Fee volume and effective fee rate metrics
+      responses:
+        '200': { description: Fee summary }
+  /v1/analytics/refunds:
+    get:
+      summary: Refund volume, count, and refund rate metrics
+      responses:
+        '200': { description: Refund summary }
+  /v1/analytics/export:
+    get:
+      summary: Export analytics facts (formula-safe CSV or JSON)
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [csv, json], default: csv } }
+      responses:
+        '200': { description: Exported analytics file }
+  /v1/analytics/preferences:
+    get:
+      summary: Get tenant reporting preferences
+      responses:
+        '200': { description: Tenant analytics preferences }
+    put:
+      summary: Update tenant reporting timezone, fiscal start month, and preferences
+      responses:
+        '200': { description: Updated preferences }
+  /v1/categories:
+    get:
+      summary: List active (or archived) system & custom categories
+      responses:
+        '200': { description: Category list }
+    post:
+      summary: Create tenant custom financial category
+      responses:
+        '201': { description: Category created }
+  /v1/categories/{id}:
+    get: { summary: Get category details, responses: { '200': { description: Category } } }
+    patch: { summary: Update custom category, responses: { '200': { description: Updated category } } }
+    delete: { summary: Soft-archive custom category preserving history, responses: { '200': { description: Archived category } } }
+  /v1/transactions/{id}/category:
+    get: { summary: Retrieve explainable transaction category assignment, responses: { '200': { description: Assignment with source & explanation } } }
+    put: { summary: Explicitly override transaction category (protected from auto rules), responses: { '200': { description: Overridden assignment } } }
+  /v1/categorization/rules:
+    get: { summary: List deterministic tenant and system categorization rules, responses: { '200': { description: Rule list } } }
+    post: { summary: Create tenant categorization rule, responses: { '201': { description: Rule created } } }
+  /v1/categorization/rules/{id}:
+    patch: { summary: Update tenant categorization rule, responses: { '200': { description: Rule updated } } }
+    delete: { summary: Deactivate tenant categorization rule, responses: { '200': { description: Rule deactivated } } }
+  /v1/budgets:
+    post:
+      summary: Create versioned spending budget with configurable threshold alerts
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201': { description: Budget created }
+    get:
+      summary: List budgets for tenant
+      responses:
+        '200': { description: Budgets list }
+  /v1/budgets/{id}:
+    get: { summary: Get budget profile, responses: { '200': { description: Budget } } }
+    patch: { summary: Update forward budget profile without altering past periods, responses: { '200': { description: Budget updated } } }
+  /v1/budgets/{id}/pause: { post: { summary: Pause budget, responses: { '200': { description: Paused } } } }
+  /v1/budgets/{id}/resume: { post: { summary: Resume budget, responses: { '200': { description: Resumed } } } }
+  /v1/budgets/{id}/archive: { post: { summary: Archive budget, responses: { '200': { description: Archived } } } }
+  /v1/budgets/{id}/progress: { get: { summary: Live utilization, remaining amount, alerts, and projected spend, responses: { '200': { description: Progress } } } }
+  /v1/budgets/{id}/history: { get: { summary: Immutable historical budget periods, responses: { '200': { description: Period history } } } }
+  /v1/savings-goals:
+    post:
+      summary: Create tracking-only or wallet-linked savings goal
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201': { description: Goal created }
+    get:
+      summary: List savings goals
+      responses:
+        '200': { description: Goals list }
+  /v1/savings-goals/{id}:
+    get: { summary: Get savings goal progress and pace estimation, responses: { '200': { description: Goal progress } } }
+    patch: { summary: Update goal target amount or date, responses: { '200': { description: Updated goal } } }
+  /v1/savings-goals/{id}/contributions:
+    post:
+      summary: Record idempotent tracking contribution or execute real wallet transfer contribution
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201': { description: Contribution recorded }
+        '200': { description: Idempotent replay }
+    get: { summary: List contribution audit history, responses: { '200': { description: Contribution list } } }
+  /v1/savings-goals/{id}/pause: { post: { summary: Pause savings goal, responses: { '200': { description: Paused } } } }
+  /v1/savings-goals/{id}/resume: { post: { summary: Resume savings goal, responses: { '200': { description: Resumed } } } }
+  /v1/savings-goals/{id}/complete: { post: { summary: Mark savings goal completed, responses: { '200': { description: Completed } } } }
+  /v1/savings-goals/{id}/cancel: { post: { summary: Cancel savings goal, responses: { '200': { description: Cancelled } } } }
+  /v1/admin/analytics/backfill:
+    post: { summary: Start resumable bounded-batch historical backfill (ops/admin), responses: { '201': { description: Backfill result } } }
+    get: { summary: List backfill jobs, responses: { '200': { description: Job list } } }
+  /v1/admin/analytics/backfill/{id}: { get: { summary: Get backfill job status, responses: { '200': { description: Job } } } }
+  /v1/admin/analytics/backfill/{id}/resume: { post: { summary: Resume incomplete backfill job, responses: { '200': { description: Resumed job } } } }
+  /v1/admin/analytics/reconcile: { post: { summary: Run analytics vs ledger reconciliation, responses: { '201': { description: Reconciliation run } } } }
+  /v1/admin/analytics/reconciliation: { get: { summary: List reconciliation runs, responses: { '200': { description: Run list } } } }
+  /v1/admin/analytics/reconciliation/exceptions: { get: { summary: List reconciliation discrepancy exceptions, responses: { '200': { description: Exceptions list } } } }
+  /v1/admin/analytics/reconciliation/exceptions/{id}/resolve: { post: { summary: Resolve/acknowledge discrepancy exception, responses: { '200': { description: Updated exception } } } }

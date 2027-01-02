@@ -1,0 +1,18 @@
+# Paynest — Known Issues & Honest Gap Register (`docs/engineering-audit/known-issues.md`)
+
+**Audit Date:** 2027-01-02
+
+Every item below is categorized strictly based on observed code inspection and live/container verification results.
+
+| ID | Issue / Gap | Category | Severity | Current Status | Details & Next Step |
+|---|---|---|---|---|---|
+| `KI-01` | Go module path (`github.com/fiston-user/payments`) differs from GitHub origin (`Architag1503/Payments`) | Maintainability | Low | **Not fixed** (awaiting approval) | Preserved existing module path to avoid invasive changes across 150+ files without maintainer consent. |
+| `KI-02` | `WALLET_APPROVAL_HMAC_KEY` falls back to hardcoded dev key in `APP_ENV=production` | Security / Secrets | High | **Not fixed** | `cmd/wallet/config.go` & `internal/approval/service.go:139` should fail closed when `APP_ENV=production` once `deploy/helm/payments` templates mount an approval HMAC Secret across `wallet` pods. |
+| `KI-03` | `WALLET_CHECKOUT_CSRF_KEY` ephemeral per pod in Helm default `replicas: 2` | Reliability / Security | Medium | **Not fixed** | Multi-replica hosted-checkout form CSRF validation can mismatch across pods until `WALLET_CHECKOUT_CSRF_KEY` is supplied via shared Secret in Helm. |
+| `KI-04` | M3–M6 HTTP endpoints (`checkout`, `escrow`, `subscription`) enforce `MerchantID == callerID` while M7–M9 enforce `merchant_memberships` RBAC | API Consistency | Medium | **Not fixed** | Delegated `finance_maker` users cannot invoke M3/M6 originating routes (`POST /v1/escrows/{id}/release`); only merchant owner / ops admin tokens succeed. |
+| `KI-05` | `db/wallet/migrations/000020_financial_intelligence.up.sql` `transaction_categories` CHECK omitted `'dispute'` | Schema / M8-M9 Interop | Medium | **Partially fixed** (App-layer fix) | `normalizeCategoryRefType` in `internal/intelligence/categorization.go` maps `'dispute'` -> `'dispute_adjustment'` so live projection succeeds on schema `v20` without touching Neon; schedule additive v21 SQL migration in a coordinated maintenance window. |
+| `KI-06` | Object storage & ClamAV unconfigured in default Docker Compose & Helm values | Deployment / M8 | Medium | **Verified** (Fail-closed) | Without `AWS_ENDPOINT_URL_S3` credentials, `/v1/assets` and `/v1/disputes/{id}/evidence` fail closed (`422 evidence_storage_unavailable`); ClamAV scan reports `skipped_unavailable` without `DISPUTE_CLAMAV_ADDR`. |
+| `KI-07` | External payment providers beyond sandbox (`internal/provider/sandbox`) not live-tested | External Integration | Medium | **Not tested** (No real PSP creds) | Real provider sandboxes/credentials are not present in repo; capability interfaces & deterministic sandbox adapters tested via contracts and mocks. |
+| `KI-08` | Raw PAN digit scanner (`\b\d{12,19}\b`) matches 12–19 digit integer Unix timestamps in user-supplied names/notes | UX / Validation | Low | **Partially fixed** | Fixed canonical RFC UUID node-suffix false positives in `approval.ContainsSensitiveCredentials`; raw `>=12` digit integer strings (e.g. millisecond timestamps) inside labels still intentionally trigger `raw_credentials_rejected`. |
+| `KI-09` | Host Windows `go1.27.5` / 32-bit MinGW cannot build `-race`; Windows sandbox blocks Docker named pipe & MSYS `sh.exe` in `buf breaking` | Environment | Info | **Tested in Linux container** | Verified full Go `1.26.12` `-race`, `govulncheck`, and `staticcheck` inside `golang:1.26.12-bookworm`; `buf breaking` relies on Linux CI or unsandboxed git shell. |
+| `KI-10` | Next.js frontend (`Milestone 2`) intentionally unimplemented | Roadmap Scope | Info | **Verified deferred** | Deferred per specification until Milestones 1–9 backend completion and explicit approval. |

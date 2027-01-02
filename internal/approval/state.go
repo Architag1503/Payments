@@ -140,18 +140,18 @@ const (
 
 // Fine-grained RBAC permissions defined cleanly across the platform.
 const (
-	PermPolicyRead     = "approval.policy.read"
-	PermPolicyCreate   = "approval.policy.create"
-	PermPolicyUpdate   = "approval.policy.update"
-	PermPolicyActivate = "approval.policy.activate"
-	PermRequestCreate  = "approval.request.create"
-	PermRequestRead    = "approval.request.read"
-	PermRequestCancel  = "approval.request.cancel"
-	PermRequestApprove = "approval.request.approve"
-	PermRequestReject  = "approval.request.reject"
+	PermPolicyRead      = "approval.policy.read"
+	PermPolicyCreate    = "approval.policy.create"
+	PermPolicyUpdate    = "approval.policy.update"
+	PermPolicyActivate  = "approval.policy.activate"
+	PermRequestCreate   = "approval.request.create"
+	PermRequestRead     = "approval.request.read"
+	PermRequestCancel   = "approval.request.cancel"
+	PermRequestApprove  = "approval.request.approve"
+	PermRequestReject   = "approval.request.reject"
 	PermRequestEscalate = "approval.request.escalate"
-	PermAuditRead      = "approval.audit.read"
-	PermAdminOverride  = "approval.admin.override"
+	PermAuditRead       = "approval.audit.read"
+	PermAdminOverride   = "approval.admin.override"
 )
 
 // ValidPermission checks whether perm is a known approval permission constant.
@@ -220,7 +220,7 @@ func ValidRole(role string) bool {
 }
 
 type (
-	bypassKey struct{}
+	bypassKey   struct{}
 	idempCtxKey struct{}
 )
 

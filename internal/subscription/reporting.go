@@ -15,18 +15,18 @@ import (
 // RecurringCurrencyMetric aggregates recurring revenue volume per currency safely
 // without mixing currencies or using float arithmetic.
 type RecurringCurrencyMetric struct {
-	Currency              string `json:"currency"`
+	Currency               string `json:"currency"`
 	MonthlyEquivalentMinor int64  `json:"monthly_equivalent_minor"`
-	FormattedMRR          string `json:"formatted_mrr"`
-	ActiveSubscriptions   int64  `json:"active_subscriptions"`
+	FormattedMRR           string `json:"formatted_mrr"`
+	ActiveSubscriptions    int64  `json:"active_subscriptions"`
 }
 
 // BillingSummary bundles merchant subscription lifecycle counts, MRR equivalents, and cycle outcomes.
 type BillingSummary struct {
-	MerchantID      uuid.UUID                            `json:"merchant_id,omitempty"`
+	MerchantID      uuid.UUID                                 `json:"merchant_id,omitempty"`
 	Subscriptions   walletdb.GetMerchantSubscriptionCountsRow `json:"subscriptions"`
 	Cycles          walletdb.GetBillingSummaryMetricsRow      `json:"cycles"`
-	RecurringByCurr []RecurringCurrencyMetric            `json:"recurring_by_currency"`
+	RecurringByCurr []RecurringCurrencyMetric                 `json:"recurring_by_currency"`
 }
 
 // GetBillingCycle retrieves a cycle enforcing merchant/customer/ops authorization.
@@ -291,9 +291,9 @@ func (s *Service) AdminBillingReconciliation(ctx context.Context) (map[string]an
 			GROUP BY billing_cycle_id HAVING count(*) > 1
 		) d`).Scan(&dupActiveCycles)
 	return map[string]any{
-		"ledger_reconciliation":      r,
-		"paid_invoices_unbacked":     paidMissingPay,
-		"duplicate_cycle_payments":   dupActiveCycles,
-		"healthy":                    len(r.Discrepancies) == 0 && paidMissingPay == 0 && dupActiveCycles == 0,
+		"ledger_reconciliation":    r,
+		"paid_invoices_unbacked":   paidMissingPay,
+		"duplicate_cycle_payments": dupActiveCycles,
+		"healthy":                  len(r.Discrepancies) == 0 && paidMissingPay == 0 && dupActiveCycles == 0,
 	}, nil
 }
