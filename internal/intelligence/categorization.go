@@ -81,18 +81,18 @@ type UpdateCategoryRequest struct {
 
 // CreateRuleRequest creates a deterministic tenant categorization rule.
 type CreateRuleRequest struct {
-	TenantID                 string  `json:"tenant_id,omitempty"`
-	Name                     string  `json:"name"`
-	CategoryID               string  `json:"category_id"`
-	Priority                 int32   `json:"priority,omitempty"`
-	MatchMerchantID          string  `json:"match_merchant_id,omitempty"`
-	MatchMCC                 string  `json:"match_mcc,omitempty"`
-	MatchSourceType          string  `json:"match_source_type,omitempty"`
-	MatchPaymentMethod       string  `json:"match_payment_method,omitempty"`
-	MatchDescriptionContains string  `json:"match_description_contains,omitempty"`
-	MatchMetadataKey         string  `json:"match_metadata_key,omitempty"`
-	MatchMetadataValue       string  `json:"match_metadata_value,omitempty"`
-	ConfidenceBps            int32   `json:"confidence_bps,omitempty"`
+	TenantID                 string `json:"tenant_id,omitempty"`
+	Name                     string `json:"name"`
+	CategoryID               string `json:"category_id"`
+	Priority                 int32  `json:"priority,omitempty"`
+	MatchMerchantID          string `json:"match_merchant_id,omitempty"`
+	MatchMCC                 string `json:"match_mcc,omitempty"`
+	MatchSourceType          string `json:"match_source_type,omitempty"`
+	MatchPaymentMethod       string `json:"match_payment_method,omitempty"`
+	MatchDescriptionContains string `json:"match_description_contains,omitempty"`
+	MatchMetadataKey         string `json:"match_metadata_key,omitempty"`
+	MatchMetadataValue       string `json:"match_metadata_value,omitempty"`
+	ConfidenceBps            int32  `json:"confidence_bps,omitempty"`
 }
 
 // UpdateRuleRequest updates a tenant categorization rule.
@@ -489,6 +489,17 @@ func (s *Service) DeactivateRule(ctx context.Context, actor Actor, tenantIDRaw s
 	return out, err
 }
 
+// normalizeCategoryRefType maps fact source types onto transaction_categories' CHECK domain
+// ('dispute' -> 'dispute_adjustment') so dispute-open projections and category overrides work
+// safely without destructive migrations against deployed databases.
+func normalizeCategoryRefType(refType string) string {
+	t := strings.ToLower(strings.TrimSpace(refType))
+	if t == "dispute" {
+		return "dispute_adjustment"
+	}
+	return t
+}
+
 // GetTransactionCategory returns the explainable category assignment for refID.
 func (s *Service) GetTransactionCategory(ctx context.Context, actor Actor, tenantIDRaw string, refID uuid.UUID, refType string) (TransactionCategoryDTO, error) {
 	tenantID, err := s.ResolveTenantAndAuthorize(ctx, actor, tenantIDRaw, PermCategoryRead)
@@ -496,10 +507,10 @@ func (s *Service) GetTransactionCategory(ctx context.Context, actor Actor, tenan
 		return TransactionCategoryDTO{}, err
 	}
 	q := walletdb.New(s.store.Reports())
-	if strings.TrimSpace(refType) != "" {
+	if normType := normalizeCategoryRefType(refType); normType != "" {
 		row, err := q.GetTransactionCategory(ctx, walletdb.GetTransactionCategoryParams{
 			TenantID:           tenantID,
-			TransactionRefType: strings.TrimSpace(refType),
+			TransactionRefType: normType,
 			TransactionRefID:   refID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -591,7 +602,7 @@ func (s *Service) OverrideTransactionCategory(ctx context.Context, actor Actor, 
 
 		saved, err := q.SetTransactionCategoryOverride(ctx, walletdb.SetTransactionCategoryOverrideParams{
 			TenantID:           tenantID,
-			TransactionRefType: refType,
+			TransactionRefType: normalizeCategoryRefType(refType),
 			TransactionRefID:   refID,
 			CategoryID:         catID,
 			Explanation:        explanation,
@@ -662,10 +673,12 @@ func (s *Service) EvaluateAndPersistCategory(
 	refID uuid.UUID,
 	rawMeta json.RawMessage,
 ) (uuid.UUID, string, error) {
+	storageRefType := normalizeCategoryRefType(refType)
+
 	// Tier 1: Preserve existing manual user override unconditionally.
 	existing, err := q.GetTransactionCategory(ctx, walletdb.GetTransactionCategoryParams{
 		TenantID:           in.TenantID,
-		TransactionRefType: refType,
+		TransactionRefType: storageRefType,
 		TransactionRefID:   refID,
 	})
 	if err == nil && existing.UserOverridden {
@@ -693,7 +706,7 @@ func (s *Service) EvaluateAndPersistCategory(
 			continue
 		}
 		if ruleMatches(r, in, metaMap) {
-			return s.saveAutoCategory(ctx, q, in.TenantID, refType, refID, r.CategoryID, "tenant_rule", &r.ID, r.ConfidenceBps, "Matched tenant rule: "+r.Name)
+			return s.saveAutoCategory(ctx, q, in.TenantID, storageRefType, refID, r.CategoryID, "tenant_rule", &r.ID, r.ConfidenceBps, "Matched tenant rule: "+r.Name)
 		}
 	}
 
@@ -701,7 +714,7 @@ func (s *Service) EvaluateAndPersistCategory(
 	if in.MerchantID != uuid.Nil {
 		vm, vErr := q.GetVerifiedMerchantClassification(ctx, in.MerchantID)
 		if vErr == nil {
-			return s.saveAutoCategory(ctx, q, in.TenantID, refType, refID, vm.CategoryID, "verified_merchant", nil, vm.ConfidenceBps, "Matched verified merchant classification: "+vm.MerchantDisplayName)
+			return s.saveAutoCategory(ctx, q, in.TenantID, storageRefType, refID, vm.CategoryID, "verified_merchant", nil, vm.ConfidenceBps, "Matched verified merchant classification: "+vm.MerchantDisplayName)
 		}
 	}
 
@@ -711,7 +724,7 @@ func (s *Service) EvaluateAndPersistCategory(
 			continue
 		}
 		if ruleMatches(r, in, metaMap) {
-			return s.saveAutoCategory(ctx, q, in.TenantID, refType, refID, r.CategoryID, "system_rule", &r.ID, r.ConfidenceBps, "Matched system rule: "+r.Name)
+			return s.saveAutoCategory(ctx, q, in.TenantID, storageRefType, refID, r.CategoryID, "system_rule", &r.ID, r.ConfidenceBps, "Matched system rule: "+r.Name)
 		}
 	}
 
@@ -721,14 +734,14 @@ func (s *Service) EvaluateAndPersistCategory(
 		if pErr == nil && pref.AiCategorizationEnabled {
 			if aiRes, aErr := s.ai.Classify(ctx, in); aErr == nil && aiRes.CategorySlug != "" {
 				if cat, cErr := q.GetCategoryBySystemSlug(ctx, aiRes.CategorySlug); cErr == nil && cat.IsActive {
-					return s.saveAutoCategory(ctx, q, in.TenantID, refType, refID, cat.ID, "ai_classifier", nil, aiRes.ConfidenceBps, aiRes.Explanation)
+					return s.saveAutoCategory(ctx, q, in.TenantID, storageRefType, refID, cat.ID, "ai_classifier", nil, aiRes.ConfidenceBps, aiRes.Explanation)
 				}
 			}
 		}
 	}
 
 	// Tier 6: Explicit uncategorized default ('Other').
-	return s.saveAutoCategory(ctx, q, in.TenantID, refType, refID, CatOther, "uncategorized", nil, 0, "No matching rule; assigned default Other category")
+	return s.saveAutoCategory(ctx, q, in.TenantID, storageRefType, refID, CatOther, "uncategorized", nil, 0, "No matching rule; assigned default Other category")
 }
 
 func (s *Service) saveAutoCategory(
