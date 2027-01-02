@@ -41,7 +41,13 @@ groups:
         expr: |
           (absent(job_runs_total{exported_job="intelligence-worker"}) and absent(job_runs_total{job="intelligence-worker"}))
           or
-          (sum(increase(job_runs_total{exported_job="intelligence-worker", status="succeeded"}[10m])) == 0)
+          (
+            (
+              sum(increase(job_runs_total{exported_job="intelligence-worker", status="succeeded"}[10m]))
+              or
+              sum(increase(job_runs_total{job="intelligence-worker", status="succeeded"}[10m]))
+            ) == 0
+          )
         for: 10m
         labels:
           severity: warning
