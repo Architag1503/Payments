@@ -1,7 +1,7 @@
 # What's the same in every environment. Each one has a file of its own, like
 # values-kind.yaml, with only what's different there.
 image:
-  repository: payments
+  repository: payments  # local/kind default (`payments/<service>:<tag>`); set `ghcr.io/architag1503/payments` for CI-published GHCR images
   tag: ""  # the version to run: required, and never latest
   pullPolicy: IfNotPresent
 

@@ -316,6 +316,96 @@ jobs:
         service: [wallet, auth, transfer, notification, gateway, webhook]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Normalize GHCR image namespace
+        id: image
+        shell: bash
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+
+          REPOSITORY_LOWER="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$REPOSITORY_LOWER" ]]; then
+            echo "GITHUB_REPOSITORY must not be empty" >&2
+            exit 1
+          fi
+
+          if [[ ! "$SERVICE" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+            echo "Invalid service name: $SERVICE" >&2
+            exit 1
+          fi
+
+          IMAGE="ghcr.io/${REPOSITORY_LOWER}/${SERVICE}"
+
+          if [[ "$IMAGE" != "$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')" ]]; then
+            echo "Image repository is not lowercase: $IMAGE" >&2
+            exit 1
+          fi
+
+          {
+            echo "repository=$REPOSITORY_LOWER"
+            echo "image=$IMAGE"
+            echo "tag=$IMAGE_TAG"
+            echo "ref=${IMAGE}:${IMAGE_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Normalized image: $IMAGE"
+
+      - name: Validate GHCR image reference
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+          REPO_LOWER: ${{ steps.image.outputs.repository }}
+        run: |
+          set -Eeuo pipefail
+
+          EXPECTED_NAMESPACE="ghcr.io/${REPO_LOWER}"
+          if [[ "$GITHUB_REPOSITORY" == "Architag1503/Payments" && "$EXPECTED_NAMESPACE" != "ghcr.io/architag1503/payments" ]]; then
+            echo "Unexpected GHCR namespace for Architag1503/Payments: $EXPECTED_NAMESPACE" >&2
+            exit 1
+          fi
+
+          if [[ -z "$IMAGE" || -z "$SERVICE" || -z "$IMAGE_TAG" || -z "$IMAGE_REF" ]]; then
+            echo "Empty image reference field detected" >&2
+            exit 1
+          fi
+
+          if [[ "$IMAGE" != "$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')" ]]; then
+            echo "Image repository contains uppercase characters: $IMAGE" >&2
+            exit 1
+          fi
+
+          if [[ ! "$SERVICE" =~ ^(wallet|auth|transfer|notification|gateway|webhook)$ ]]; then
+            echo "Unexpected matrix service: $SERVICE" >&2
+            exit 1
+          fi
+
+          if [[ "$IMAGE" != "${EXPECTED_NAMESPACE}/${SERVICE}" ]]; then
+            echo "Image path '$IMAGE' does not match expected '${EXPECTED_NAMESPACE}/${SERVICE}'" >&2
+            exit 1
+          fi
+
+          if [[ ! "$IMAGE" =~ ^ghcr\.io/[a-z0-9]+([._-][a-z0-9]+)*/[a-z0-9]+([._-][a-z0-9]+)*/[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+            echo "Malformed GHCR image repository path: $IMAGE" >&2
+            exit 1
+          fi
+
+          if [[ ! "$IMAGE_TAG" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$ ]]; then
+            echo "Invalid image tag: $IMAGE_TAG" >&2
+            exit 1
+          fi
+
+          if [[ "$IMAGE_REF" != "${IMAGE}:${IMAGE_TAG}" ]]; then
+            echo "Image reference mismatch: $IMAGE_REF != ${IMAGE}:${IMAGE_TAG}" >&2
+            exit 1
+          fi
+
+          echo "Validated image reference: $IMAGE_REF"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - if: github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -323,12 +413,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: Build and publish container image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          context: .
           build-args: |
             SERVICE=${{ matrix.service }}
             VERSION=${{ github.sha }}
-          tags: ghcr.io/${{ github.repository }}/${{ matrix.service }}:${{ github.sha }}
+          tags: ${{ steps.image.outputs.ref }}
           push: ${{ github.ref == 'refs/heads/main' }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
