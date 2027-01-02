@@ -101,7 +101,7 @@ Supporting tools under [`cmd/`](cmd):
 ## Quick Start (Docker Compose)
 
 ### Prerequisites
-- Go `1.26+` (module targets `go 1.26.11`; `github.com/fiston-user/payments`)
+- Go `1.26+` (module targets `go 1.26.12`; `github.com/fiston-user/payments`)
 - Docker & Docker Compose
 - GNU `make` and OpenSSL (`sqlc`, `buf`, `migrate`, `kind`, `kubectl`, `helm` optional for codegen/K8s)
 
@@ -153,8 +153,9 @@ buf lint
 make test-integration
 make test-race
 
-# k6 load test against running Compose stack
+# k6 load tests against running Compose stack
 make loadtest
+make loadtest-intelligence
 
 # Toxiproxy chaos Game Day + post-chaos ledger invariant verification
 make chaos-up
@@ -348,6 +349,7 @@ Detailed system design guides and implementation notes live in [`docs/`](docs/00
 - **Architecture & Core Design:** [Project Overview](docs/00-Project-Overview.md) · [System Architecture](docs/01-Architecture.md) · [Tech Stack](docs/02-Technology-Stack.md) · [Database Design](docs/04-Database-Design.md)
 - **APIs & Distributed Flows:** [API Documentation](docs/05-API-Documentation.md) · [gRPC Communication](docs/06-gRPC-Communication.md) · [Event-Driven Architecture](docs/07-Event-Driven-Architecture.md) · [Saga Pattern](docs/08-Saga-Pattern.md)
 - **Operations & Reliability:** [Environment Setup](docs/03-Environment-Setup.md) · [Neon Setup](docs/neon-setup.md) · [Testing Strategy](docs/09-Testing-Strategy.md) · [Observability](docs/10-Observability.md) · [Docker & CI/CD](docs/11-Docker-and-CI-CD.md) · [Kubernetes & Helm](docs/12-Kubernetes-and-Helm.md) · [Security](docs/13-Security.md) · [Performance](docs/14-Performance.md) · [Chaos Engineering](docs/15-Chaos-Engineering.md) · [Troubleshooting](docs/16-Troubleshooting.md)
+- **Engineering Audit & CI Verification (`2027-01-02`):** [`docs/engineering-audit/`](docs/engineering-audit/repository-audit.md) · [CI Failure Analysis](docs/engineering-audit/ci-failure-analysis.md) · [Security & Vulnerability Report](docs/engineering-audit/security-vulnerability-report.md) · [Test Results](docs/engineering-audit/test-results.md) · [Production Readiness Checklist](docs/engineering-audit/production-readiness-checklist.md) · [Known Issues](docs/engineering-audit/known-issues.md)
 - **Incremental Build Notes:** [`docs/episodes/episode-01.md`](docs/episodes/episode-01.md) – [`docs/episodes/episode-24.md`](docs/episodes/episode-24.md)
 
 ---
