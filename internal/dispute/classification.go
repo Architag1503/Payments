@@ -12,18 +12,18 @@ import (
 
 // Canonical normalized internal dispute reason categories.
 const (
-	ReasonUnauthorized             = "unauthorized_transaction"
-	ReasonFraudulent               = "fraudulent_transaction"
-	ReasonDuplicate                = "duplicate_transaction"
-	ReasonNotRecognized            = "transaction_not_recognized"
-	ReasonProductNotReceived       = "product_not_received"
-	ReasonProductNotAsDescribed    = "product_not_as_described"
-	ReasonIncorrectAmount          = "incorrect_amount"
-	ReasonCreditNotProcessed       = "credit_not_processed"
-	ReasonCancelledRecurring       = "cancelled_recurring"
-	ReasonSubscriptionBilling      = "subscription_billing_dispute"
-	ReasonProcessingError          = "processing_error"
-	ReasonOther                    = "other"
+	ReasonUnauthorized          = "unauthorized_transaction"
+	ReasonFraudulent            = "fraudulent_transaction"
+	ReasonDuplicate             = "duplicate_transaction"
+	ReasonNotRecognized         = "transaction_not_recognized"
+	ReasonProductNotReceived    = "product_not_received"
+	ReasonProductNotAsDescribed = "product_not_as_described"
+	ReasonIncorrectAmount       = "incorrect_amount"
+	ReasonCreditNotProcessed    = "credit_not_processed"
+	ReasonCancelledRecurring    = "cancelled_recurring"
+	ReasonSubscriptionBilling   = "subscription_billing_dispute"
+	ReasonProcessingError       = "processing_error"
+	ReasonOther                 = "other"
 )
 
 var validReasons = map[string]struct{}{

@@ -149,11 +149,11 @@ func (s *Service) RefundPayment(
 	}
 
 	var (
-		out         PaymentRefundResult
-		gated       *approval.ApprovalRequiredError
-		needPSP     bool
-		refundRow   walletdb.PaymentRefund
-		payRow      walletdb.Payment
+		out       PaymentRefundResult
+		gated     *approval.ApprovalRequiredError
+		needPSP   bool
+		refundRow walletdb.PaymentRefund
+		payRow    walletdb.Payment
 	)
 
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
@@ -271,9 +271,9 @@ func (s *Service) RefundPayment(
 				return err
 			}
 			_ = audit.Record(ctx, tx, audit.Event{
-				Actor:  callerID.String(),
-				Action: "payment.refunded",
-				Target: p.ID.String(),
+				Actor:   callerID.String(),
+				Action:  "payment.refunded",
+				Target:  p.ID.String(),
 				Details: map[string]any{"refund_id": row.ID, "amount": req.Amount, "currency": p.Currency},
 			})
 			out = PaymentRefundResult{Refund: toPaymentRefund(row), Payment: toPayment(p)}
@@ -295,17 +295,17 @@ func (s *Service) RefundPayment(
 		}
 		resTxID := resTx.ID
 		row, err := q.CreatePaymentRefund(ctx, walletdb.CreatePaymentRefundParams{
-			PaymentID:      p.ID,
-			MerchantID:     p.MerchantID,
-			Amount:         req.Amount,
-			Currency:       p.Currency,
+			PaymentID:       p.ID,
+			MerchantID:      p.MerchantID,
+			Amount:          req.Amount,
+			Currency:        p.Currency,
 			DestinationType: "provider",
-			ProviderCode:   p.Provider,
-			Status:         "PENDING",
-			ReserveTxID:    &resTxID,
-			IdempotencyKey: idempotencyKey,
-			Reason:         strings.TrimSpace(req.Reason),
-			ActorID:        callerID.String(),
+			ProviderCode:    p.Provider,
+			Status:          "PENDING",
+			ReserveTxID:     &resTxID,
+			IdempotencyKey:  idempotencyKey,
+			Reason:          strings.TrimSpace(req.Reason),
+			ActorID:         callerID.String(),
 		})
 		if err != nil {
 			return err
@@ -413,9 +413,9 @@ func (s *Service) RefundPayment(
 			return err
 		}
 		_ = audit.Record(ctx, tx, audit.Event{
-			Actor:  callerID.String(),
-			Action: "payment.refunded",
-			Target: payRow.ID.String(),
+			Actor:   callerID.String(),
+			Action:  "payment.refunded",
+			Target:  payRow.ID.String(),
 			Details: map[string]any{"refund_id": refundRow.ID, "provider_ref": res.RefundReference, "amount": refundRow.Amount},
 		})
 		return err

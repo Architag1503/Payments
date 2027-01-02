@@ -4,15 +4,15 @@ import "context"
 
 // TaxInput carries verified jurisdiction/merchant inputs for invoice tax evaluation.
 type TaxInput struct {
-	MerchantID     string
-	CustomerID     string
-	Currency       string
-	SubtotalMinor  int64
-	DiscountMinor  int64
-	TaxMode        string // none | exclusive | inclusive | external
-	TaxConfigRef   string
-	TaxRateBps     int32 // populated strictly from verified merchant config when configured
-	ExternalTax    *int64
+	MerchantID    string
+	CustomerID    string
+	Currency      string
+	SubtotalMinor int64
+	DiscountMinor int64
+	TaxMode       string // none | exclusive | inclusive | external
+	TaxConfigRef  string
+	TaxRateBps    int32 // populated strictly from verified merchant config when configured
+	ExternalTax   *int64
 }
 
 // TaxResult captures exact integer minor-unit tax and calculation provenance.

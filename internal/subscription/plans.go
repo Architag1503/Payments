@@ -339,17 +339,17 @@ func (s *Service) UpdatePlan(ctx context.Context, merchantID, planID uuid.UUID, 
 		}
 
 		updated, err = q.UpdateSubscriptionPlanMetadata(ctx, walletdb.UpdateSubscriptionPlanMetadataParams{
-			Name:                name,
-			SetDescription:      setDesc,
-			Description:         desc,
-			SetTaxMode:          setTaxMode,
-			TaxMode:             taxMode,
-			SetTaxConfigRef:     setTaxRef,
-			TaxConfigRef:        taxRef,
-			SetBillingSettings:  setSettings,
-			BillingSettings:     settingsJSON,
-			ID:                  curPlan.ID,
-			MerchantID:          merchantID,
+			Name:               name,
+			SetDescription:     setDesc,
+			Description:        desc,
+			SetTaxMode:         setTaxMode,
+			TaxMode:            taxMode,
+			SetTaxConfigRef:    setTaxRef,
+			TaxConfigRef:       taxRef,
+			SetBillingSettings: setSettings,
+			BillingSettings:    settingsJSON,
+			ID:                 curPlan.ID,
+			MerchantID:         merchantID,
 		})
 		if err != nil {
 			return err

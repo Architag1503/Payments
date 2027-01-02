@@ -27,11 +27,11 @@ func (s *Service) executeClaimedJob(
 	now := s.nowUTC()
 
 	var (
-		sub        walletdb.Subscription
-		plan       walletdb.SubscriptionPlan
-		cycle      walletdb.BillingCycle
-		inv        walletdb.Invoice
-		authRow    walletdb.PaymentAuthorization
+		sub          walletdb.Subscription
+		plan         walletdb.SubscriptionPlan
+		cycle        walletdb.BillingCycle
+		inv          walletdb.Invoice
+		authRow      walletdb.PaymentAuthorization
 		shortCircuit bool
 		existingPay  *checkout.Payment
 		authFailCode string
@@ -305,15 +305,15 @@ func (s *Service) executeClaimedJob(
 				ID:           cycle.ID,
 			})
 			_, _ = q.InsertBillingAttempt(ctx, walletdb.InsertBillingAttemptParams{
-				BillingCycleID: cycle.ID,
-				InvoiceID:      inv.ID,
-				PaymentID:      &pid,
-				AttemptNumber:  int32(attemptNum),
-				AuthorizationID: authRow.ID,
-				ProviderCode:   res.Payment.Provider,
+				BillingCycleID:    cycle.ID,
+				InvoiceID:         inv.ID,
+				PaymentID:         &pid,
+				AttemptNumber:     int32(attemptNum),
+				AuthorizationID:   authRow.ID,
+				ProviderCode:      res.Payment.Provider,
 				ProviderReference: res.Payment.ProviderReference,
-				Outcome:        "PENDING",
-				IdempotencyKey: fmt.Sprintf("%s:att%d", cycle.IdempotencyKey, attemptNum),
+				Outcome:           "PENDING",
+				IdempotencyKey:    fmt.Sprintf("%s:att%d", cycle.IdempotencyKey, attemptNum),
 			})
 			if j, jErr := q.LockBillingJobByCycleID(ctx, cycle.ID); jErr == nil {
 				_, _ = q.ForceBillingJobStatus(ctx, walletdb.ForceBillingJobStatusParams{
@@ -418,14 +418,14 @@ func (s *Service) OnSubscriptionPaymentSettled(ctx context.Context, tx pgx.Tx, p
 
 	if job, jErr := q.LockBillingJobByCycleID(ctx, cycle.ID); jErr == nil {
 		_, _ = q.ForceBillingJobStatus(ctx, walletdb.ForceBillingJobStatusParams{
-			Status:       "COMPLETED",
-			AvailableAt:  now,
-			BumpFence:    1,
-			SetAttempts:  true,
-			Attempts:     cycle.AttemptCount,
-			SetError:     true,
-			LastError:    "",
-			ID:           job.ID,
+			Status:      "COMPLETED",
+			AvailableAt: now,
+			BumpFence:   1,
+			SetAttempts: true,
+			Attempts:    cycle.AttemptCount,
+			SetError:    true,
+			LastError:   "",
+			ID:          job.ID,
 		})
 	}
 

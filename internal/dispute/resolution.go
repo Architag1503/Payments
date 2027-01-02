@@ -408,11 +408,11 @@ func (s *Service) WithdrawDispute(
 		return DisputeView{}, idempotency.ErrKeyRequired
 	}
 	var (
-		gated    *approval.ApprovalRequiredError
-		dLocked  walletdb.Dispute
-		isExt    bool
-		roleLbl  string
-		updView  DisputeView
+		gated   *approval.ApprovalRequiredError
+		dLocked walletdb.Dispute
+		isExt   bool
+		roleLbl string
+		updView DisputeView
 	)
 	err := s.store.RunTx(ctx, func(tx pgx.Tx, q *walletdb.Queries) error {
 		d, err := q.LockDisputeByID(ctx, disputeID)
@@ -544,9 +544,9 @@ func (s *Service) WithdrawDispute(
 		_ = enqueueDisputeOutboxTx(ctx, q, walletevents.DisputeWithdrawn, upd, &actor.UserID, req.Reason, actor.CorrelationID, d.Status)
 		updView = mapDisputeView(upd)
 		return audit.Record(ctx, tx, audit.Event{
-			Actor:  actor.UserID.String(),
-			Action: "dispute.withdraw",
-			Target: d.ID.String(),
+			Actor:   actor.UserID.String(),
+			Action:  "dispute.withdraw",
+			Target:  d.ID.String(),
 			Details: map[string]any{"reason": req.Reason, "provider_ref": provRef},
 		})
 	})
@@ -639,9 +639,9 @@ func (s *Service) ResolveInternalDispute(
 		metricDisputeOutcomesTotal.WithLabelValues(string(outcome), string(SourceInternalReview), "internal").Inc()
 		metricResolutionDuration.WithLabelValues(string(outcome), upd.DisputeCategory).Observe(now.Sub(upd.CreatedAt).Seconds())
 		return audit.Record(ctx, tx, audit.Event{
-			Actor:  actor.UserID.String(),
-			Action: "dispute.resolve.internal",
-			Target: d.ID.String(),
+			Actor:   actor.UserID.String(),
+			Action:  "dispute.resolve.internal",
+			Target:  d.ID.String(),
 			Details: map[string]any{"outcome": outcome, "reason": req.Reason},
 		})
 	})

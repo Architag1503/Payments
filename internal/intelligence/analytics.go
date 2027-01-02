@@ -37,48 +37,48 @@ type AnalyticsQuery struct {
 
 // CurrencyMetrics holds exact integer minor-unit financial aggregates for a single currency and actor role.
 type CurrencyMetrics struct {
-	Currency               string `json:"currency"`
-	ActorRole              string `json:"actor_role"`
-	IncomingFundsMinor     int64  `json:"incoming_funds_minor"`
-	OutgoingFundsMinor     int64  `json:"outgoing_funds_minor"`
-	CompletedPaymentsMinor int64  `json:"completed_payments_minor"`
-	RefundsMinor           int64  `json:"refunds_minor"`
-	FeesMinor              int64  `json:"fees_minor"`
-	NetCashFlowMinor       int64  `json:"net_cash_flow_minor"`
-	WalletTransfersInMinor int64  `json:"wallet_transfers_in_minor"`
-	WalletTransfersOutMinor int64 `json:"wallet_transfers_out_minor"`
-	EscrowHeldMinor        int64  `json:"escrow_held_minor"`
-	EscrowReleasedMinor    int64  `json:"escrow_released_minor"`
-	PayoutsMinor           int64  `json:"payouts_minor"`
-	DisputeDebitsMinor     int64  `json:"dispute_debits_minor"`
-	DisputeRecoveriesMinor int64  `json:"dispute_recoveries_minor"`
-	AverageTxMinor         int64  `json:"average_transaction_minor"`
-	LargestTxMinor         int64  `json:"largest_transaction_minor"`
-	SmallestTxMinor        int64  `json:"smallest_transaction_minor"`
-	TotalTxCount           int64  `json:"transaction_count"`
-	CompletedCount         int64  `json:"completed_count"`
-	FailedCount            int64  `json:"failed_count"`
-	PendingCount           int64  `json:"pending_count"`
-	RefundCount            int64  `json:"refund_count"`
-	DisputeCount           int64  `json:"dispute_count"`
-	SuccessRateBps         int64  `json:"success_rate_bps"`
-	RefundRateBps          int64  `json:"refund_rate_bps"`
-	DisputeRateBps         int64  `json:"dispute_rate_bps"`
+	Currency                string `json:"currency"`
+	ActorRole               string `json:"actor_role"`
+	IncomingFundsMinor      int64  `json:"incoming_funds_minor"`
+	OutgoingFundsMinor      int64  `json:"outgoing_funds_minor"`
+	CompletedPaymentsMinor  int64  `json:"completed_payments_minor"`
+	RefundsMinor            int64  `json:"refunds_minor"`
+	FeesMinor               int64  `json:"fees_minor"`
+	NetCashFlowMinor        int64  `json:"net_cash_flow_minor"`
+	WalletTransfersInMinor  int64  `json:"wallet_transfers_in_minor"`
+	WalletTransfersOutMinor int64  `json:"wallet_transfers_out_minor"`
+	EscrowHeldMinor         int64  `json:"escrow_held_minor"`
+	EscrowReleasedMinor     int64  `json:"escrow_released_minor"`
+	PayoutsMinor            int64  `json:"payouts_minor"`
+	DisputeDebitsMinor      int64  `json:"dispute_debits_minor"`
+	DisputeRecoveriesMinor  int64  `json:"dispute_recoveries_minor"`
+	AverageTxMinor          int64  `json:"average_transaction_minor"`
+	LargestTxMinor          int64  `json:"largest_transaction_minor"`
+	SmallestTxMinor         int64  `json:"smallest_transaction_minor"`
+	TotalTxCount            int64  `json:"transaction_count"`
+	CompletedCount          int64  `json:"completed_count"`
+	FailedCount             int64  `json:"failed_count"`
+	PendingCount            int64  `json:"pending_count"`
+	RefundCount             int64  `json:"refund_count"`
+	DisputeCount            int64  `json:"dispute_count"`
+	SuccessRateBps          int64  `json:"success_rate_bps"`
+	RefundRateBps           int64  `json:"refund_rate_bps"`
+	DisputeRateBps          int64  `json:"dispute_rate_bps"`
 }
 
 // ConvertedReportingSummary converts per-currency metrics into a single reporting currency
 // using explicit stored point-in-time FX rates without silently hiding missing rates.
 type ConvertedReportingSummary struct {
-	ReportingCurrency string               `json:"reporting_currency"`
-	ValuationPolicy   string               `json:"valuation_policy"`
-	RatesApplied      []AppliedFXRate      `json:"rates_applied"`
-	MissingCurrencies []string             `json:"missing_currencies,omitempty"`
-	Complete          bool                 `json:"complete"`
-	IncomingMinor     int64                `json:"incoming_funds_minor"`
-	OutgoingMinor     int64                `json:"outgoing_funds_minor"`
-	NetCashFlowMinor  int64                `json:"net_cash_flow_minor"`
-	RefundsMinor      int64                `json:"refunds_minor"`
-	FeesMinor         int64                `json:"fees_minor"`
+	ReportingCurrency string          `json:"reporting_currency"`
+	ValuationPolicy   string          `json:"valuation_policy"`
+	RatesApplied      []AppliedFXRate `json:"rates_applied"`
+	MissingCurrencies []string        `json:"missing_currencies,omitempty"`
+	Complete          bool            `json:"complete"`
+	IncomingMinor     int64           `json:"incoming_funds_minor"`
+	OutgoingMinor     int64           `json:"outgoing_funds_minor"`
+	NetCashFlowMinor  int64           `json:"net_cash_flow_minor"`
+	RefundsMinor      int64           `json:"refunds_minor"`
+	FeesMinor         int64           `json:"fees_minor"`
 }
 
 type AppliedFXRate struct {
@@ -98,11 +98,11 @@ type OverviewResponse struct {
 }
 
 type CashFlowResponse struct {
-	TenantID         uuid.UUID         `json:"tenant_id"`
-	Window           ReportingWindow   `json:"window"`
-	Formula          string            `json:"formula"`
-	ByCurrency       []CurrencyMetrics `json:"by_currency"`
-	TimeSeries       []TimeSeriesPoint `json:"time_series"`
+	TenantID   uuid.UUID         `json:"tenant_id"`
+	Window     ReportingWindow   `json:"window"`
+	Formula    string            `json:"formula"`
+	ByCurrency []CurrencyMetrics `json:"by_currency"`
+	TimeSeries []TimeSeriesPoint `json:"time_series"`
 }
 
 type TimeSeriesPoint struct {
