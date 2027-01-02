@@ -224,7 +224,9 @@ func TestFinancialIntelligence_EndToEnd(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("POST /v1/categories = %d %s", code, raw)
 	}
-	var customCat struct{ ID uuid.UUID `json:"id"` }
+	var customCat struct {
+		ID uuid.UUID `json:"id"`
+	}
 	_ = json.Unmarshal(raw, &customCat)
 
 	// Rule matching merchantID -> customCat (tenant rule).
@@ -256,7 +258,9 @@ func TestFinancialIntelligence_EndToEnd(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("POST /v1/budgets = %d %s", code, raw)
 	}
-	var budget struct{ ID uuid.UUID `json:"id"` }
+	var budget struct {
+		ID uuid.UUID `json:"id"`
+	}
 	_ = json.Unmarshal(raw, &budget)
 
 	// --- 3. Real Checkout Payment + Pending -> Completed Event Projection + Duplicate/Out-of-Order Guard ---
@@ -314,9 +318,9 @@ func TestFinancialIntelligence_EndToEnd(t *testing.T) {
 	if len(bp2.AlertsTriggered) != 1 || bp2.AlertsTriggered[0].ThresholdPct != 50 {
 		t.Fatalf("expected exactly one 50%% alert, got %+v", bp2.AlertsTriggered)
 	}
-	// Verify outbox event BudgetThresholdReached was emitted cleanly.
+	// Verify outbox event BudgetThresholdReached was emitted cleanly for this budget.
 	var outboxAlerts int
-	if err := env.pool.QueryRow(ctx, `SELECT count(*)::int FROM outbox WHERE subject = 'wallet.events.budget.threshold_reached.v1'`).Scan(&outboxAlerts); err != nil || outboxAlerts != 1 {
+	if err := env.pool.QueryRow(ctx, `SELECT count(*)::int FROM outbox WHERE subject = 'wallet.events.budget.threshold_reached.v1' AND payload::text LIKE '%' || $1 || '%'`, budget.ID.String()).Scan(&outboxAlerts); err != nil || outboxAlerts != 1 {
 		t.Fatalf("outbox budget alerts = %d err=%v, want 1", outboxAlerts, err)
 	}
 
@@ -564,7 +568,9 @@ func TestFinancialIntelligence_EndToEnd(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("backfill = %d %s", code, raw)
 	}
-	var bfJob struct{ Status string `json:"status"` }
+	var bfJob struct {
+		Status string `json:"status"`
+	}
 	_ = json.Unmarshal(raw, &bfJob)
 	if bfJob.Status != "COMPLETED" {
 		t.Fatalf("backfill status = %s, want COMPLETED", bfJob.Status)
@@ -589,7 +595,7 @@ func TestFinancialIntelligence_EndToEnd(t *testing.T) {
 	if _, err := env.pool.Exec(ctx, `
 		INSERT INTO checkout_sessions (id, payment_link_id, merchant_id, token_hash, status, amount, currency, expires_at)
 		VALUES ($1, $2, $3, $4, 'completed', 9900, 'INR', now() + interval '1 day')`,
-		sessID, missingPayID, merchantID, strings.Repeat("a", 64),
+		sessID, missingPayID, merchantID, strings.ReplaceAll(sessID.String()+sessID.String(), "-", ""),
 	); err != nil {
 		t.Fatalf("insert checkout session: %v", err)
 	}
@@ -668,4 +674,53 @@ func TestFinancialIntelligence_EndToEnd(t *testing.T) {
 	measure("trends", http.MethodGet, "/v1/analytics/trends?period=current_month&granularity=daily", customerTok)
 	measure("budget_progress", http.MethodGet, "/v1/budgets/"+budget.ID.String()+"/progress", customerTok)
 	measure("goal_progress", http.MethodGet, "/v1/savings-goals/"+trackGoal.Goal.ID.String(), customerTok)
+}
+
+func TestDisputeCreatedProjectionAndCategory(t *testing.T) {
+	t.Parallel()
+	env := setupEnv(t)
+	ctx := t.Context()
+
+	merchantID := uuid.New()
+	customerID := uuid.New()
+	disputeID := uuid.New()
+	merchantTok := env.signJWT(t, merchantID)
+
+	evt, err := events.New(walletevents.DisputeCreated, disputeID, walletevents.DisputeEvent{
+		DisputeID:        disputeID,
+		MerchantID:       merchantID,
+		CustomerID:       &customerID,
+		Category:         "internal_dispute",
+		Status:           "OPEN",
+		NormalizedReason: "product_not_as_described",
+		Amount:           15000,
+		Currency:         "INR",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.svc.ProcessEvent(ctx, "WALLET", 1, evt); err != nil {
+		t.Fatalf("ProcessEvent(DisputeCreated) failed: %v", err)
+	}
+
+	var factSourceType string
+	if err := env.pool.QueryRow(ctx, `SELECT source_type FROM analytics_transaction_facts WHERE tenant_id = $1 AND source_id = $2`, merchantID, disputeID).Scan(&factSourceType); err != nil {
+		t.Fatalf("query dispute fact: %v", err)
+	}
+	if factSourceType != "dispute" {
+		t.Fatalf("analytics fact source_type = %q, want dispute", factSourceType)
+	}
+
+	code, raw := env.doJSON(t, http.MethodGet, "/v1/transactions/"+disputeID.String()+"/category?ref_type=dispute", merchantTok, "", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET dispute category = %d %s", code, raw)
+	}
+	code, raw = env.doJSON(t, http.MethodPut, "/v1/transactions/"+disputeID.String()+"/category", merchantTok, "", map[string]any{
+		"transaction_ref_type": "dispute",
+		"category_id":          intelligence.CatBusinessExpense.String(),
+		"reason":               "Track dispute exposure",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("PUT dispute category override = %d %s", code, raw)
+	}
 }
