@@ -18,7 +18,7 @@ migrate-new:
 	@test -n "$(name)" || (echo "usage: make migrate-new name=add_something" && exit 1)
 	migrate create -ext sql -dir db/$(SERVICE)/migrations -seq $(name)
 
-.PHONY: generate test test-integration test-race cover loadtest
+.PHONY: generate test test-integration test-race cover loadtest loadtest-intelligence
 
 # Regenerate the Go code for every service's SQL queries, and for our
 # protobuf contracts, as long as they pass buf's lint rules.
@@ -57,12 +57,19 @@ loadtest:
 		-e BASE_URL=http://host.docker.internal:8080 \
 		grafana/k6:2.4.0 run /loadtest/transfers.js
 
+# Milestone 9 Financial Intelligence load test: queries analytics, budgets,
+# savings goals, CSV exports, and concurrent ingestion through the gateway.
+loadtest-intelligence:
+	@docker run --rm -t --add-host=host.docker.internal:host-gateway -v ./loadtest:/loadtest \
+		-e BASE_URL=http://host.docker.internal:8080 \
+		grafana/k6:2.4.0 run /loadtest/intelligence.js
+
 # The whole system, from images, set up for a load test: k6 signs up fifty
 # users from one address, and each sends far more than the five transfers in
 # ten minutes that our velocity limit allows.
 .PHONY: loadtest-up sagas
 loadtest-up:
-	@GATEWAY_IP_LIMIT=1000 TRANSFER_RISK_MAX_COUNT=1000 docker compose --profile app up -d --build --wait
+	@GATEWAY_IP_LIMIT=1000 GATEWAY_USER_LIMIT=1000 TRANSFER_RISK_MAX_COUNT=1000 docker compose --profile app up -d --build --wait
 
 # How long the last load test's sagas took: what people waiting for their
 # money feel, after the 202.
