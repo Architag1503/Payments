@@ -31,5 +31,5 @@ All Neon checks executed read-only via `-verify-db` (`internal/platform/postgres
 
 ## 4. `sqlc` Verification
 
-- Reconciled minor header/type-alias drift (`v1.31.1` -> `v1.32.0`) across `authdb`, `notificationdb`, `transferdb`, and `webhookdb` alongside `walletdb`.
-- Verified `sqlc diff` (`v1.32.0`) returns exit code `0` across all 5 databases.
+- Pinned CI & regenerated all 5 generated packages (`authdb`, `notificationdb`, `transferdb`, `walletdb`, `webhookdb`) cleanly using `sqlc v1.31.1` (matching Go `1.26.12` + `GOTOOLCHAIN=local`; `v1.32.0` requires Go `>= 1.27.0`).
+- Verified two consecutive `sqlc generate` runs produce exit code `0` (`git diff --exit-code` clean, zero drift) across all 5 databases.

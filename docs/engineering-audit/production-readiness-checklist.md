@@ -8,7 +8,7 @@
 | Category | Item | Status | Notes / Action Required Before Production |
 |---|---|---|---|
 | **Build & Dependencies** | Patched Go `1.26.12` & `x/net v0.64.0`, 0 `govulncheck` findings | **Verified** | Consistent across `go.mod`, CI, and `Dockerfile`. |
-| **Static Analysis & Codegen** | `go vet`, `staticcheck`, `gofmt` (LF), `buf lint`, `sqlc v1.32.0` diff | **Verified** | Re-run `buf breaking` in GitHub Actions Linux runner on PR push. |
+| **Static Analysis & Codegen** | `go vet`, `staticcheck`, `gofmt` (LF), `buf lint`, `sqlc v1.31.1` determinism | **Verified** | Re-run `buf breaking` in GitHub Actions Linux runner on PR push. |
 | **Concurrency & Resilience** | Atomic Redis circuit-breaker Lua/epoch coordination (`50x -race`) | **Verified** | Fail-closed when Redis unavailable during distributed `OPEN`/`HALF_OPEN`. |
 | **Financial Integrity** | Single double-entry ledger, 17+ continuous reconciliation invariants, idempotency | **Verified** | Live `reconciliation_discrepancies 0` after E2E + k6 traffic. |
 | **Observability** | 6 Prometheus rule groups (43 rules), live alerts & 2 Grafana dashboards | **Verified** | Ensure Kubernetes Prometheus/Alertmanager scrapes `PodMonitor`/`ServiceMonitor` & alert routes are configured. |

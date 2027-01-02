@@ -27,7 +27,7 @@
 | Host formatting (`gofmt`) | Ran `gofmt -w` on Linux over all 26 pre-existing unformatted Go files + newly edited files (`style: apply gofmt alignment` & `gofmt -w`). On Windows host, `git config core.autocrlf=true` converts untouched LF files to CRLF locally, while Linux LF checkout verification passes cleanly (`verify_ci` post-commit Linux archive check). | **PASS** (Linux LF) |
 | Buf Proto Lint | `buf lint` | Exit `0` (**PASS**) |
 | Buf Breaking Check | `buf breaking --against '.git#branch=feature/milestone-8-disputes'` and `'.git#branch=main'` (verified unsandboxed; Windows sandbox blocks MSYS `sh.exe` `NtCreateDirectoryObject`) | **PASS** (`M8=0`, `MAIN=0`) |
-| `sqlc` codegen sync | `sqlc version` (`v1.32.0`) + `sqlc diff` across `auth`, `wallet`, `transfer`, `notification`, `webhook` | Exit `0` (**PASS**, 0 diff) |
+| `sqlc` codegen sync | `sqlc version` (`v1.31.1` on Go `1.26.12` `GOTOOLCHAIN=local`) + 2x `sqlc generate` & `git diff --exit-code` across `auth`, `wallet`, `transfer`, `notification`, `webhook` | Exit `0` (**PASS**, 0 drift) |
 | Compose & Prometheus rules | `docker compose config --quiet`, `promtool check config /etc/prometheus/prometheus.yml` (`prom/prometheus:v3.15.1`) | Exit `0` (`6` rule files, `43` rules, **PASS**) |
 | Helm chart validation | `helm lint deploy/helm/payments --set image.tag=ci` + `helm template` | `1 chart(s) linted, 0 failed` (**PASS**) |
 | Grafana dashboards | JSON validation (`financial-intelligence.json`, `payments.json`) + live UI provisioning API check | **PASS** |

@@ -90,25 +90,147 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install sqlc and migrate
+        env:
+          GOTOOLCHAIN: local
         run: |
-          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
+          set -Eeuo pipefail
+          go version
+          go env GOTOOLCHAIN
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
           go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.20.1
+          sqlc version
+          migrate -version
       - name: Verify sqlc generated code is up to date
         run: |
-          sqlc generate
-          git diff --exit-code
+          set -Eeuo pipefail
+          mapfile -t configs < <(find . -maxdepth 4 -type f \( -name 'sqlc.yaml' -o -name 'sqlc.yml' \) | sort)
+          if [ "${#configs[@]}" -eq 0 ]; then
+            echo "ERROR: no sqlc configuration files found" >&2
+            exit 1
+          fi
+          for qdir in db/*/queries; do
+            svc=$(basename "$(dirname "$qdir")")
+            if ! grep -q "$qdir" "${configs[@]}"; then
+              echo "ERROR: query directory $qdir ($svc) is not referenced in any sqlc configuration" >&2
+              exit 1
+            fi
+          done
+          for cfg in "${configs[@]}"; do
+            cfg_dir=$(dirname "$cfg")
+            echo "Generating sqlc for $cfg (pass 1/2)..."
+            (cd "$cfg_dir" && sqlc generate -f "$(basename "$cfg")")
+            git diff --exit-code
+            echo "Generating sqlc for $cfg (pass 2/2 determinism check)..."
+            (cd "$cfg_dir" && sqlc generate -f "$(basename "$cfg")")
+            git diff --exit-code
+          done
+          untracked=$(git ls-files --others --exclude-standard -- internal/)
+          if [ -n "$untracked" ]; then
+            echo "ERROR: untracked generated files detected:" >&2
+            echo "$untracked" >&2
+            exit 1
+          fi
+          echo "sqlc generation: PASS"
+          echo "generated-code drift: NONE"
       - name: Verify migrations (up, down 1, re-up) across all 5 databases
         env:
           PGPASSWORD: payments
         run: |
+          set -Eeuo pipefail
+          current_svc=""
+          current_step=""
+          trap 'rc=$?; echo "ERROR: service=${current_svc:-setup} step=${current_step:-unknown} target=localhost:5432/${current_svc:-postgres} line=$LINENO exit=$rc" >&2; exit $rc' ERR
+
+          psql_super() {
+            PGPASSWORD=payments psql -h localhost -p 5432 -U payments -v ON_ERROR_STOP=1 "$@"
+          }
+
+          create_role_if_missing() {
+            local role_name="$1"
+            local role_pass="$2"
+            psql_super -d postgres -v role="$role_name" -v pass="$role_pass" <<'SQL'
+          SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', :'role', :'pass')
+          WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'role') \gexec
+          SQL
+          }
+
+          assert_migration_state() {
+            local svc="$1" owner_role="$2" want_ver="$3"
+            local state
+            state=$(PGPASSWORD="$owner_role" psql -h localhost -p 5432 -U "$owner_role" -d "$svc" -v ON_ERROR_STOP=1 -tAc \
+              "SELECT coalesce((SELECT version::text || ':' || dirty::text FROM schema_migrations LIMIT 1), 'empty');")
+            echo "  -> $svc schema_migrations state: $state (want=${want_ver}:false)"
+            if [ "$want_ver" = "0" ]; then
+              [ "$state" = "empty" ]
+            else
+              [ "$state" = "${want_ver}:false" ]
+            fi
+          }
+
+          expected_spec() {
+            case "$1" in
+              auth)         echo "4|users refresh_tokens" ;;
+              wallet)       echo "20|accounts entries holds payments routing_policies subscriptions escrow_arrangements approval_requests disputes analytics_transaction_facts budget_profiles savings_goals" ;;
+              transfer)     echo "5|transfers transfer_steps outbox risk_decisions audit_log" ;;
+              notification) echo "1|notifications dead_letters" ;;
+              webhook)      echo "2|webhook_endpoints webhook_deliveries provider_webhook_events" ;;
+              *) echo "unknown service $1" >&2; return 1 ;;
+            esac
+          }
+
           for svc in auth wallet transfer notification webhook; do
-            psql -h localhost -U payments -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $svc;"
-            psql -h localhost -U payments -d postgres -v ON_ERROR_STOP=1 -c "CREATE USER ${svc}_app WITH PASSWORD '${svc}_app';" || true
-            psql -h localhost -U payments -d postgres -v ON_ERROR_STOP=1 -c "CREATE USER ${svc}_owner WITH PASSWORD '${svc}_owner';" || true
-            DSN="postgres://payments:payments@localhost:5432/${svc}?sslmode=disable"
-            migrate -path "db/${svc}/migrations" -database "$DSN" up
-            printf 'y\n' | migrate -path "db/${svc}/migrations" -database "$DSN" down 1
-            migrate -path "db/${svc}/migrations" -database "$DSN" up
+            current_svc="$svc"
+            IFS='|' read -r want_ver want_tables <<< "$(expected_spec "$svc")"
+            owner_role="${svc}_owner"
+            app_role="${svc}_app"
+
+            current_step="create_roles_and_database"
+            echo "=== Auditing migrations for service=$svc (owner=$owner_role app=$app_role expected_version=$want_ver) ==="
+            create_role_if_missing "$owner_role" "$owner_role"
+            create_role_if_missing "$app_role" "$app_role"
+            psql_super -d postgres -c "CREATE DATABASE \"${svc}\" OWNER \"${owner_role}\";"
+            psql_super -d postgres -c "REVOKE CONNECT ON DATABASE \"${svc}\" FROM PUBLIC;"
+            psql_super -d postgres -c "GRANT CONNECT ON DATABASE \"${svc}\" TO \"${app_role}\";"
+            psql_super -d "$svc" -c "ALTER DEFAULT PRIVILEGES FOR ROLE \"${owner_role}\" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO \"${app_role}\";"
+
+            OWNER_DSN="postgres://${owner_role}:${owner_role}@localhost:5432/${svc}?sslmode=disable"
+
+            current_step="migrate_up"
+            echo "[$svc] migrate up as $owner_role -> localhost:5432/$svc"
+            migrate -path "db/${svc}/migrations" -database "$OWNER_DSN" up
+            assert_migration_state "$svc" "$owner_role" "$want_ver"
+
+            want_down=$((want_ver - 1))
+            current_step="migrate_down_1"
+            echo "[$svc] migrate down 1 as $owner_role (expected=$want_down)"
+            printf 'y\n' | migrate -path "db/${svc}/migrations" -database "$OWNER_DSN" down 1
+            assert_migration_state "$svc" "$owner_role" "$want_down"
+
+            current_step="migrate_reup"
+            echo "[$svc] migrate up (re-apply) as $owner_role (expected=$want_ver)"
+            migrate -path "db/${svc}/migrations" -database "$OWNER_DSN" up
+            assert_migration_state "$svc" "$owner_role" "$want_ver"
+
+            current_step="verify_ownership_objects_and_least_privilege"
+            db_owner=$(psql_super -d postgres -tAc "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='${svc}';")
+            [ "$db_owner" = "$owner_role" ] || { echo "ERROR: $svc database owner=$db_owner want=$owner_role" >&2; exit 1; }
+
+            bad_tbl_owners=$(psql_super -d "$svc" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tableowner <> '${owner_role}';")
+            [ "$bad_tbl_owners" = "0" ] || { echo "ERROR: $svc has $bad_tbl_owners tables not owned by $owner_role" >&2; exit 1; }
+
+            for tbl in $want_tables; do
+              exists=$(PGPASSWORD="$owner_role" psql -h localhost -p 5432 -U "$owner_role" -d "$svc" -v ON_ERROR_STOP=1 -tAc \
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='${tbl}';")
+              [ "$exists" = "1" ] || { echo "ERROR: $svc missing expected table $tbl" >&2; exit 1; }
+            done
+
+            first_tbl=$(echo "$want_tables" | awk '{print $1}')
+            PGPASSWORD="$app_role" psql -h localhost -p 5432 -U "$app_role" -d "$svc" -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM ${first_tbl};" >/dev/null
+            if PGPASSWORD="$app_role" psql -h localhost -p 5432 -U "$app_role" -d "$svc" -v ON_ERROR_STOP=1 -c "CREATE TABLE _ci_priv_probe(id int);" 2>/dev/null; then
+              echo "ERROR: $app_role unexpectedly allowed to execute DDL in $svc" >&2
+              exit 1
+            fi
+            echo "[PASS] $svc: version=$want_ver dirty=false owner=$owner_role app=$app_role"
           done
 
   unit-tests:
